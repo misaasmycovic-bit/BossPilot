@@ -1,0 +1,123 @@
+Reading properties: BossPilot
+Building: BossPilot
+Compiling BossPilot.dll
+Compilation finished with 0 errors and 0 warnings
+Packaging: BossPilot
+Reading properties: ProbePilot
+Building: ProbePilot
+Compiling ProbePilot.dll
+Compilation finished with 0 errors and 0 warnings
+Packaging: ProbePilot
+Finding Mods...
+Sandboxing: Boss Pilot v0.9.3
+Sandboxing: Boss Pilot tests v0.1
+Constructing Mods...
+Adding Content: tModLoader v2026.10.3.1
+Adding Content: Boss Pilot v0.9.3
+Adding Content: Boss Pilot tests v0.1
+Resizing...
+Configuring Content: tModLoader v2026.10.3.1
+Configuring Content: Boss Pilot v0.9.3
+Configuring Content: Boss Pilot tests v0.1
+Finalizing Content: tModLoader v2026.10.3.1
+Finalizing Content: Boss Pilot v0.9.3
+Finalizing Content: Boss Pilot tests v0.1
+CHECK Copper Broadsword Blade
+CHECK Copper Shortsword Thrust
+CHECK Breaker Blade Blade
+CHECK Muramasa Blade
+CHECK Night's Edge Swing
+CHECK Terra Blade Shot
+CHECK Excalibur Swing
+CHECK Spear Thrust
+CHECK Wooden Yoyo Yoyo
+CHECK Sunfury Flail
+CHECK Minishark Shot
+CHECK Water Bolt Magic
+CHECK Starfury Shot
+CHECK Flinx Staff Minion
+CHECK Finch Staff Minion
+CHECK Leather Whip Whip
+CHECK Snapthorn Whip
+CHECK Throwing Knife Shot
+CHECK Enchanted Sword Shot
+CHECK Zenith Shot
+CHECK Boomstick Shot
+CHECK testing weapons consumed no bullets
+CHECK respect the selected sword
+CHECK switch to the selected gun
+CHECK return to the blade when out of ammo
+CHECK return to the preferred gun on resupply
+CHECK use staff with spare capacity
+CHECK leave the staff when the minion slot is full
+CHECK no emergency gear by default
+CHECK Slimy Saddle mount detected
+CHECK Gelatinous Pillion mount detected
+CHECK no fast fall in water
+CHECK equipped hook recognized
+CHECK no intervention while grappled
+CHECK CalamityMod/RageMode waits until full
+CHECK CalamityMod/RageMode skips active buff
+CHECK CalamityMod/RageMode presses at full meter
+CHECK CalamityMod/RageMode no repeated input
+CHECK CalamityMod/RageMode absent key is ignored
+CHECK CalamityMod/AdrenalineMode waits until full
+CHECK CalamityMod/AdrenalineMode skips active buff
+CHECK CalamityMod/AdrenalineMode presses at full meter
+CHECK CalamityMod/AdrenalineMode no repeated input
+CHECK CalamityMod/AdrenalineMode absent key is ignored
+CHECK engine collision hook registers an offscreen custom area
+CHECK no early press during backswing
+CHECK queue next sword attack at animation=1 without editing timers
+CHECK preserve weapon reuse delay
+CHECK tabi dash without projectile passage
+CHECK native shield dash
+CHECK shield granting a different dash effect
+CHECK shield removed on equipment reset
+CHECK no dash without gear
+CHECK optional dash API with vanilla dashType=0, ShieldSlam
+CHECK optional dash API with vanilla dashType=0, ShieldBonk
+CHECK optional dash API with vanilla dashType=0, NoCollision
+CHECK no protection when dash input fails
+CHECK confirmed dash passes an eye laser born after the scan
+CHECK scan a real eye laser at player update
+CHECK tML dispatch blocks laser after GameUpdateCount increments
+CHECK stationary hazard in reused slot is not protected
+CHECK no protection on rebound
+CHECK shield regression at recorded tick 1388
+CHECK shield regression at recorded tick 1476
+CHECK shield regression at recorded tick 1691
+CHECK shield regression at recorded tick 1782
+CHECK shield regression at recorded tick 2711
+CHECK shield regression at recorded tick 6510
+CHECK shield regression at recorded tick 2155
+CHECK shield regression at recorded tick 4379
+CHECK one measured shot and six predictions after three launches in the same slot
+CHECK no passage on server
+CHECK death laser from logged fight
+CHECK lethal flame offset from log passes during dash
+CHECK growing bolt remains a moving projectile
+CHECK tML damage box expanded exactly once
+CHECK a shot expanding past 96 loses passage immediately
+CHECK offset hitbox follows damage center
+CHECK moving custom area excluded from shield passage
+CHECK no passage during grapple
+CHECK blocked dash ends protection
+CHECK shield window expires
+CHECK three consecutive sword attacks every 21 ticks while retreating
+CHECK three consecutive sword attacks every 13 ticks while retreating
+CHECK auto reuse held during swing outside safe attack window
+CHECK auto reuse held during invulnerable boss phase
+CHECK glove grants continuous melee attack
+CHECK summons retain capacity checks
+CHECK damage log records coordinates, flight, cooldowns and source
+CHECK identify projectile in damage report
+CHECK append two hits without overwriting or corrupting UTF-8
+Adding Recipes...
+Terraria Server v1.4.4.9 - tModLoader v2026.10.3.1
+
+n		New World
+d <number>	Delete World
+m		Mods List
+
+Choose World:

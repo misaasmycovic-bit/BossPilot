@@ -1,0 +1,6 @@
+Mods: {
+	BossPilot: {
+		Keybinds.TogglePilot.DisplayName: Toggle Boss Pilot
+		Finish: Boss Pilot OFF. Hits taken — {0}
+	}
+}

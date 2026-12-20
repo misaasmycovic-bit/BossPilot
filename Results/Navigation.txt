@@ -1,0 +1,211 @@
+PASS fast crossing
+PASS fast near miss
+PASS diagonal near miss
+PASS match blade phase
+PASS mirror the timed swing
+PASS reject out-of-range swing
+PASS scale phase after attack speed change
+PASS scale the active frame at an uneven speed ratio
+PASS do not swing at a target leaving before contact
+PASS intercept approaching target -1
+PASS intercept approaching target 1
+PASS allow for temporarily harmless boss on the landing site
+PASS plan landing beyond tick 52 before flight expires {X:-305.99994 Y:-21}
+PASS land away from boss and lava -1 {X:201.59991 Y:-21}
+PASS land away from boss and lava 1 {X:-201.59991 Y:-21}
+PASS use a safe hook before wings expire
+PASS save hook with ample flight
+PASS skip refill near floor
+PASS no reset without equipped hook
+PASS reject hook pulling into a boss
+PASS ordinary dash cannot phase through a volley
+PASS shield crosses shot at dash speed 14.5
+PASS shield crosses shot at dash speed 16.9
+PASS shield crosses shot at dash speed 23.3
+PASS shield never phases through contact damage
+PASS shield never phases through an excluded attack
+PASS reject crossing that outlasts shield window
+PASS diagonal charge -1
+PASS diagonal charge 1
+PASS pass remains active while braking input opposes the dash
+PASS never count passage after a rebound
+PASS no imaginary protection during cooldown
+PASS prepare a crossing after cooldown
+PASS narrow shot initially clears route
+PASS recognize expanding hitbox before it reaches the player
+PASS predict separate changes on each axis
+PASS forget growth on a reused slot
+PASS forget growth after skipped samples
+PASS Calamity peak and fade within lifetime
+PASS do not count shield against expanding large area
+PASS test first projectile substep at updated player position
+PASS single update does not create a phantom substep
+PASS contact tested before NPC advances
+PASS wait for repeated emissions 0 -1
+PASS wait for repeated emissions 1 -1
+PASS wait for repeated emissions 2 -1
+PASS wait for repeated emissions 3 -1
+PASS wait for repeated emissions 4 -1
+PASS wait for repeated emissions 5 -1
+PASS moving and turning emitter -1
+PASS infer growth from earlier shots -1
+PASS stop prediction after a burst ends -1
+PASS wait for repeated emissions 0 1
+PASS wait for repeated emissions 1 1
+PASS wait for repeated emissions 2 1
+PASS wait for repeated emissions 3 1
+PASS wait for repeated emissions 4 1
+PASS wait for repeated emissions 5 1
+PASS moving and turning emitter 1
+PASS infer growth from earlier shots 1
+PASS stop prediction after a burst ends 1
+PASS do not combine simultaneous fans from different enemies
+PASS leave a predicted stream before the next shot -1
+PASS real danger outweighs estimated stream -1
+PASS leave a predicted stream before the next shot 1
+PASS real danger outweighs estimated stream 1
+PASS prepare for one more shot after a tightly aimed pair
+PASS alternating aimed flames follow player movement at launch
+PASS do not merge different attacks with incompatible widths
+PASS unattributed mixed shots do not create an aimed stream
+PASS Aimed streams by starting dash state: ready 20/20, on cooldown 12/20
+PASS Aimed expanding streams with forecast: 32/40, measured shots only: 31/40
+PASS eye dive Move { Direction = -1, Jump = False, Dash = True, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS dash unavailable Move { Direction = -1, Jump = False, Dash = False, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS fast shot Move { Direction = -1, Jump = False, Dash = True, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS passing shot Move { Direction = 0, Jump = False, Dash = False, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS king jump lane Move { Direction = 1, Jump = False, Dash = True, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS ground projectile Move { Direction = 0, Jump = True, Dash = False, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS extra jump above shot Move { Direction = 0, Jump = True, Dash = False, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS dash away from pit Move { Direction = -1, Jump = False, Dash = True, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS brake before pit Move { Direction = 0, Jump = True, Dash = False, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS dash away from wall Move { Direction = 1, Jump = False, Dash = True, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS avoid minion Move { Direction = 1, Jump = False, Dash = True, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS pit recovery Move { Direction = -1, Jump = True, Dash = False, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS teleport wind-up Move { Direction = -1, Jump = False, Dash = False, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS clear landing on platform Move { Direction = 0, Jump = False, Dash = False, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS 45 ticks of eye dive
+PASS 35 ticks of fast shot
+PASS 120 ticks near pit
+PASS crossing target intercept
+PASS head-on intercept
+PASS unreachable target fallback
+PASS zero speed fallback
+PASS avoid lingering shot during phase change
+PASS ignore one change
+PASS recognize acceleration
+PASS reset on teleport
+PASS reset on reused projectile slot
+PASS reset after skipped update
+PASS telegraph lock and fire lead
+PASS aim still follows player
+PASS far end of beam
+PASS beam finite endpoints
+PASS crossing beam between ticks
+PASS eye translates the live laser
+PASS fast fall when trapped Slime
+PASS missing mount
+PASS save mount when jump works
+PASS hook above incoming shot Hook
+PASS slow hook cannot arrive
+PASS no gear for near miss
+PASS save hook for a distant threat when repositioning is enough
+PASS proactive hook for close overhead pass
+PASS no hook without anchor
+PASS reject fast fall into lava
+PASS flight limit y=-283.15 without cap y=-2045.85
+PASS brake a fast climb before the ceiling
+PASS stay in the Underworld
+PASS accelerate away from advancing Wall -1
+PASS recover lead -1 lead=681.61426
+PASS accelerate away from advancing Wall 1
+PASS recover lead 1 lead=681.61426
+PASS Wall and moving laser: 40/40
+PASS locked crystal prediction
+PASS crystal before aim lock
+PASS sweeping ray
+PASS estimate spin and forget reused beam slot
+PASS moving nonstandard collision region and expiry
+PASS exit occupied damage region without standing still
+PASS slime improves a near miss Slime
+PASS no gear spent for threat outside planning window
+PASS escape growing central column -1
+PASS crossing crystal beams from four directions -1
+PASS retreat before a melee target charges -1
+PASS escape growing central column 1
+PASS crossing crystal beams from four directions 1
+PASS retreat before a melee target charges 1
+PASS expired blade cannot hit
+PASS Head-on contact avoidance: 40/40
+PASS Sequence 0: 40/40
+PASS Sequence 1: 40/40
+PASS Sequence 2: 40/40
+PASS Sequence 3: 40/40
+PASS Sequence 4: 40/40
+PASS Sequence 5: 40/40
+PASS Barrage: 285/300
+PASS no homing lock on one bend
+PASS infer pursuit
+PASS forget pursuit on slot reuse
+PASS gravity alone does not imply tracking
+PASS steer toward alternative player positions
+PASS king rising through platform Move { Direction = 1, Jump = True, Dash = True, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS king descending Move { Direction = 1, Jump = False, Dash = True, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS evade rising king for 52 ticks -1
+PASS evade descending king for 52 ticks -1
+PASS prefer clear sector Move { Direction = 1, Jump = False, Dash = False, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS avoid curving projectile -1
+PASS king rising through platform Move { Direction = -1, Jump = True, Dash = True, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS king descending Move { Direction = -1, Jump = False, Dash = True, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS evade rising king for 52 ticks 1
+PASS evade descending king for 52 ticks 1
+PASS prefer clear sector Move { Direction = -1, Jump = False, Dash = False, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS avoid curving projectile 1
+PASS Tracking turns: 40/40
+PASS King Slime crossing: 40/40
+PASS descend to the safe lower platform Move { Direction = 1, Jump = False, Dash = False, Drop = True, Landing = 240, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS reject unsafe lower platform Move { Direction = 1, Jump = True, Dash = False, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS no drop over abyss Move { Direction = 1, Jump = True, Dash = False, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS prefer unobstructed runway Move { Direction = 1, Jump = True, Dash = False, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS weapon distance order
+PASS projectile updates affect speed, not range
+PASS mirror a swing without filling empty corners
+PASS learned sword hitbox
+PASS range uses the hitbox edge
+PASS track a worm segment with zero reported velocity
+PASS reject teleport for body speed
+PASS discard stale NPC slot
+PASS reach Blade 45 from -1, neighbors=False, gap 37, attack ticks 99
+PASS reach Blade 117 from -1, neighbors=False, gap 97, attack ticks 116
+PASS reach Shot 3000 from -1, neighbors=False, gap 444, attack ticks 190
+PASS no contact on approach -1
+PASS reach Whip 220 from -1, neighbors=False, gap 160, attack ticks 141
+PASS reach Yoyo 305 from -1, neighbors=False, gap 245, attack ticks 173
+PASS reach Magic 160 from -1, neighbors=False, gap 116, attack ticks 127
+PASS reach Blade 45 from -1, neighbors=True, gap 37, attack ticks 99
+PASS abandon sword swing for falling shot -1
+PASS evade charging target -1 Move { Direction = 1, Jump = True, Dash = False, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS leave canopy away from trunk -1 x=-185.15997
+PASS detect roof and trunk -1
+PASS reject unprotected fall -1
+PASS allow lower landing with wings -1
+PASS no blind dash into shot while escaping -1
+PASS reach Blade 45 from 1, neighbors=False, gap 37, attack ticks 99
+PASS reach Blade 117 from 1, neighbors=False, gap 97, attack ticks 116
+PASS reach Shot 3000 from 1, neighbors=False, gap 444, attack ticks 190
+PASS no contact on approach 1
+PASS reach Whip 220 from 1, neighbors=False, gap 160, attack ticks 141
+PASS reach Yoyo 305 from 1, neighbors=False, gap 245, attack ticks 173
+PASS reach Magic 160 from 1, neighbors=False, gap 116, attack ticks 127
+PASS reach Blade 45 from 1, neighbors=True, gap 37, attack ticks 99
+PASS abandon sword swing for falling shot 1
+PASS evade charging target 1 Move { Direction = -1, Jump = True, Dash = False, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False } }
+PASS leave canopy away from trunk 1 x=185.15997
+PASS detect roof and trunk 1
+PASS reject unprotected fall 1
+PASS allow lower landing with wings 1
+PASS no blind dash into shot while escaping 1
+PASS Melee against two moving segments and shot: 40/40
+PASS Melee and homing: 40/40
+PASS Blade and barrage: 284/300
+PASS Gun and barrage: 285/300
