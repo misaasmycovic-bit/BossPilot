@@ -1,0 +1,29 @@
+PASS deceleration suggests a charge, stable AI change raises confidence
+PASS turn and directed acceleration anticipate contact
+PASS gap and slot reuse reset windup
+PASS measured attack supersedes warning
+PASS false windup expires
+PASS AI transition alone is insufficient
+PASS projected contact alone cannot spend a dash
+PASS confidence survives BPR and reproduces risk
+PASS phase preview replaces one beat, distant beats weaken
+PASS fuse, projectile updates and blast radius
+PASS three horizons lower confidence over time
+PASS fast crossing between map samples
+PASS wall closes one lane and old sweeps disappear
+PASS short beam between distant samples
+PASS moving area reaches distant map layer
+PASS fly over a low shot while keeping dash
+PASS running clears a falling shot without spending dash
+PASS escape now even if a later impact is unavoidable
+PASS dash-only control fails without dash
+PASS far pressure does not assert a hit
+PASS learned recovery changes risk and dash reserve
+dash-only: with_contact=0/12 contact_ticks=0 dashes=12 first=12 median_us/tick=167.66
+PASS dash-only
+two attacks: with_contact=0/12 contact_ticks=0 dashes=12 first=0 ready_before_second=12/12 median_us/tick=36.49
+PASS two attacks
+false windup: with_contact=0/12 contact_ticks=0 dashes=0 first=0 median_us/tick=96.81
+PASS false windup
+closing exit: with_contact=0/12 contact_ticks=0 dashes=12 first=12 chose_open_side=12/12 median_us/tick=21.67
+PASS closing exit

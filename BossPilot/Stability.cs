@@ -5,7 +5,7 @@ namespace BossPilot;
 
 // Remaining ordinary inputs only. A dash, drop, hook or mount must always
 // win a fresh search. No timer can force a command through the safety checks.
-internal readonly record struct Route(int Side,int Hold,int Delay,int Turn,bool Brake,int Left) {
+internal readonly record struct Route(int Side,int Hold,int Delay,int Turn,bool Brake,int Left,Chain Sequence=default) {
     public static Route? Remaining(Plan plan,int left) {
         var move=plan.Move;
         if(left<=0 || move.Dash || move.Drop || move.Emergency.Kind!=Rescue.None ||
@@ -18,7 +18,7 @@ internal readonly record struct Route(int Side,int Hold,int Delay,int Turn,bool 
     }
 
     public bool Valid(in Motion m) {
-        if(Left<=0 || Left>8 || Math.Abs((long)Side)>1 || m.Escape.Active || m.PlanLanding ||
+        if(Sequence.Depth>0 || Left<=0 || Left>8 || Math.Abs((long)Side)>1 || m.Escape.Active || m.PlanLanding ||
             m.Dashing || m.Ride>0 || m.Wall.Active || m.TeleportTicks>0) return false;
         if(Hold<0 && (!m.Hover || m.Grounded)) return false;
         // Never retrigger a jump or spend another charge merely to finish a hold.

@@ -34,19 +34,19 @@ internal sealed class Branch {
         var step=end-m.Center;
         var half=new Vector2(m.HalfWidth>0?m.HalfWidth:10,m.HalfHeight);
         if(m.Rays!=null) foreach(var ray in m.Rays) {
-            if(ray.ArmedAt<=1 && ray.LastTick>=1 && ray.Tracking<=0 && ray.Clearance(end,step,half,1)<=0)
+            if(!m.Health.Timers.Covers(ray.Hit.Group,1) && ray.ArmedAt<=1 && ray.LastTick>=1 && ray.Tracking<=0 && ray.Clearance(end,step,half,1)<=0)
                 return "beam";
         }
-        if(m.Zones?.Check(end,step,half,1)==2) return "zone";
+        if(m.Zones?.Check(end,step,half,1,false,m.Health.Timers)==2) return "zone";
         foreach(var h in hazards) {
-            if(h.Projected || h.LandingOnly || h.Wait>0 || h.Last<1) continue;
+            if(m.Health.Timers.Covers(h.Hit.Group,1) || h.Projected || h.LandingOnly || h.Wait>0 || h.Last<1) continue;
             var box=h.Expanded(1,half);
             if(shield && box.Passable && !h.Body) continue;
             var v=h.Speed;
             var model=h.Model;
             if(h.Body && m.Worm?.Follows(h.Npc)==true) v=m.Worm.Step(h.Npc,1);
             else if(h.Turn>0) v=Navigation.Pursue(h,m.Center).Speed;
-            else if(model.Fireball || model.BoltLimit>0) {
+            else if(model.Integrates) {
                 var instant=v;
                 v=model.Advance(ref instant,h.Updates);
             } else if(h.Slime && v.Y!=0) v.Y=Math.Min(14,v.Y+.3f);
@@ -89,7 +89,7 @@ internal sealed class Branch {
         if(move.Dash) {
             v.X=x*m.DashSpeed;
             m.DashAge=1;
-            m.DashReadyIn=m.Learned?.HasDash==true?m.Learned.Recharge:60;
+            m.DashReadyIn=m.Recharge;
             m.Dashing=true;
             m.PassDirection=x;
             m.Passing=m.Shield?Motion.PassTicks:0;

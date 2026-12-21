@@ -18,6 +18,15 @@ internal struct PhaseClock {
 }
 
 internal static class AttackPreview {
+    // A mod can resize the damage box at detonation. Use a soft buffer near
+    // fuse expiry without running Kill/PrepareBombToBlow on a live projectile.
+    public static Hazard? Blast(Vector2 center,Vector2 step,Vector2 half,int left,int updates) {
+        int wait=(left-3)/updates;
+        if(left<=3 || wait>=Navigation.PositionHorizon) return null;
+        return new(center+step*wait,default,half+new Vector2(64),Wait:wait,
+            Last:wait+3,Projected:true,Confidence:.55f/(1+wait/60f));
+    }
+
     public static Hazard Aim(Vector2 source,Vector2 drift,Vector2 target,Vector2 speed,int wait,
             float rate,float lead,Vector2 half,float muzzle,float aimRate=0) {
         Vector2 from=source+drift*Math.Min(5,wait);
@@ -32,10 +41,36 @@ internal static class AttackPreview {
 // The Overhaul fireball changes from drag to acceleration after substep 60.
 // Keep the instantaneous velocity separate from displacement for the tick.
 internal struct ShotMotion {
+    public FlightPath Path;
+    public Vector2 Drift,Previous;
+    public float Factor;
+    public bool Integrates=>Fireball || BoltLimit>0 ||
+        Path is FlightPath.Gravity or FlightPath.Accelerating or FlightPath.Wave or FlightPath.Rotation;
     public int Age;
     public float BoltLimit;
     public bool Fireball;
     public Vector2 Advance(ref Vector2 v,int updates) {
+        if(Path is FlightPath.Gravity or FlightPath.Accelerating) {
+            if(Age++>=(Path==FlightPath.Gravity?40:14)) return v;
+            Vector2 step=v+Drift*((updates+1f)/(2*updates));
+            v+=Drift;
+            return step;
+        }
+        if(Path==FlightPath.Rotation) {
+            var (sin,cos)=MathF.SinCos(Factor/updates);
+            Vector2 movement=default;
+            for(int i=0;i<updates;i++) {
+                v=new(v.X*cos-v.Y*sin,v.X*sin+v.Y*cos);
+                movement+=v/updates;
+            }
+            return movement;
+        }
+        if(Path==FlightPath.Wave) {
+            Vector2 next=Drift+2*Factor*(v-Drift)-(Previous-Drift);
+            Previous=v;
+            v=next;
+            return next;
+        }
         if (!Fireball) {
             if (v.LengthSquared()<BoltLimit*BoltLimit) v*=1.012f;
             return v;
@@ -53,7 +88,7 @@ internal struct ShotMotion {
 // Simulate the head and then each constrained link once per scan. Fall back
 // to measured motion for detached, stale or invalid links.
 internal sealed class WormTrail {
-    const int Steps=32;
+    const int Steps=Navigation.PositionHorizon;
     struct Joint {
         public int Parent;
         public Vector2 Position,Speed;

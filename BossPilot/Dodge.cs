@@ -53,6 +53,13 @@ internal sealed class StreamTracker {
     int used;
     uint now;
     public void Clear()=>used=0;
+    public void Forget(int source) {
+        for(int i=used-1;i>=0;i--) {
+            if(tracks[i].source!=source) continue;
+            used--;
+            (tracks[i],tracks[used])=(tracks[used],tracks[i]);
+        }
+    }
     public void Begin(uint tick) {
         if (tick!=unchecked(now+1)) Clear();
         now=tick;
@@ -125,6 +132,12 @@ internal sealed class StreamTracker {
                 s.growth=Vector2.Max(s.growth,rate);
     }
 
+    static bool HasPreview(List<Hazard> threats,int source,int delay) {
+        foreach(var h in threats)
+            if(h.Projected && !h.Body && h.Npc==source && Math.Abs(h.Wait-delay)<=1) return true;
+        return false;
+    }
+
     public void Predict(List<Hazard> threats,Vector2? player=null,Vector2 velocity=default) {
         int emitted=0;
         foreach (var s in tracks.AsSpan(0,used)) {
@@ -141,6 +154,8 @@ internal sealed class StreamTracker {
                 int delay=dt-age-1;
                 if (delay<0) continue;
                 if (delay>=Horizon) break;
+                // A phase-specific preview already describes this launch.
+                if(s.source>=0 && HasPreview(threats,s.source,delay)) continue;
                 float angle=Math.Clamp(s.spin*dt,-1.25f,1.25f);
                 Vector2 v=s.shot.Speed;
                 Vector2 muzzle=s.origin+s.drift*dt;
@@ -162,7 +177,8 @@ internal sealed class StreamTracker {
                     HalfBox=s.shot.HalfBox+new Vector2(4+dt*.7f),
                     Wait=delay, Last=Math.Min(36,delay+1+s.shot.Last),
                     Growth=s.shot.Growth.Updates>0 ? s.shot.Growth : new Expansion(s.growth),
-                    Projected=true,Passable=false,Turn=0,Accel=default
+                    Projected=true,Passable=false,Turn=0,Accel=default,
+                    Confidence=pair ? .42f : Math.Min(1,.48f+.11f*s.count)/(1+.18f*(n-1))
                 });
                 emitted++;
             }

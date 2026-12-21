@@ -1,0 +1,33 @@
+PASS closing speed changes ranged spacing
+PASS turn time and dash readiness affect response
+PASS retreat respects wall
+PASS spacing respects visible arena
+PASS melee target stays reachable
+PASS current attack uses measured spacing
+PASS confirmed general timer permits crossing without a new attack
+PASS expiry tick counts as a hit
+PASS general timer cannot cover boss slot
+PASS unclassified source never inherits general immunity
+PASS prediction is neither damage nor a protected crossing
+PASS leave a live area before protection ends
+PASS branch ignores a confirmed protected impact
+PASS ray and custom shape retain their damage groups
+PASS BPR round trip with protection
+PASS a protected shape cannot mask an overlapping boss shape
+PASS boss beam bypasses general timer
+PASS two simultaneous unprotected areas can be lethal
+PASS effective defense precedes damage reduction
+PASS limited shields deplete across hits
+PASS continuous exposure remains costly
+PASS different source can finish player immediately
+PASS active drain and expected debuff combine
+PASS choose survivable impact on side 1
+PASS choose survivable impact on side -1
+PASS use confirmed protection for a landing that restores flight
+PASS countersteer and lift before a gap
+PASS no ordinary braking during dash
+PASS short mount dive then release and pull up
+PASS spend a real air jump after dismount
+PASS no imaginary flight after mount release
+PASS hook pull followed by dash after cooldown
+PASS no hook route without equipment

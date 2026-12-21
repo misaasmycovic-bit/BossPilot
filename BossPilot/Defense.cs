@@ -8,7 +8,7 @@ namespace BossPilot;
 internal readonly record struct FireRay(Vector2 Origin,Vector2 Direction,Vector2 Drift,
     int ArmedAt,int LastTick,int Tracking=0,float Radius=13,float Length=2320,
     float Spin=0,float Growth=0,float Limit=10000,int SpinStart=0,int SpinEnd=int.MaxValue,
-    float Muzzle=0,Vector2? EndSpeed=null) {
+    float Muzzle=0,Vector2? EndSpeed=null,Harm Hit=default) {
     public static FireRay Crystal(Vector2 origin,float orbit,float aim,int time) {
         Vector2 Unit(float angle)=>new(MathF.Cos(angle),MathF.Sin(angle));
         float finish=orbit;
@@ -62,7 +62,7 @@ internal readonly record struct FireRay(Vector2 Origin,Vector2 Direction,Vector2
     public RayFrame Frame(int t) {
         var now=At(t);
         var prev=At(t-1);
-        return new(now.start,now.dir,now.length,prev.start,prev.dir,prev.length,Radius,ArmedAt-t,Tracking);
+        return new(now.start,now.dir,now.length,prev.start,prev.dir,prev.length,Radius,ArmedAt-t,Tracking,Hit);
     }
     public float Clearance(Vector2 player,Vector2 step,Vector2 half,int t) =>
         Frame(t).Clearance(player,step,half);
@@ -71,7 +71,7 @@ internal readonly record struct FireRay(Vector2 Origin,Vector2 Direction,Vector2
 // Prepared once per tick for all possible movement inputs. Compare the
 // player's signed distance to the line in both coordinate frames.
 internal readonly record struct RayFrame(Vector2 Origin,Vector2 Dir,float Length,
-    Vector2 Old,Vector2 Before,float OldLength,float Radius,int Until,int Tracking) {
+    Vector2 Old,Vector2 Before,float OldLength,float Radius,int Until,int Tracking,Harm Hit=default) {
     public float Clearance(Vector2 player,Vector2 step,Vector2 half) {
         Vector2 r=player-Origin,prev=player-step-Old;
         float a=Vector2.Dot(r,Dir),b=Vector2.Dot(prev,Before);
@@ -136,25 +136,34 @@ internal interface IShape {
 // Cache player-sized collision probes on a fine grid for this tick only.
 // Query both the real footprint (with rounding allowance) and a safety margin.
 internal sealed class ShapeMap {
-    readonly record struct Zone(IShape Shape,Vector2 Velocity,int Last);
+    readonly record struct Zone(IShape Shape,Vector2 Velocity,int Last,Harm Hit);
     readonly System.Collections.Generic.List<Zone> shapes=new();
     readonly System.Collections.Generic.Dictionary<(int,int,int,bool),int> cells=new();
-    internal readonly record struct Area(Vector2 Speed,int Last);
+    internal readonly record struct Area(Vector2 Speed,int Last,Harm Hit=default);
     internal readonly record struct Cell(int Index,int X,int Y,bool Mounted,int Risk);
     internal void Snapshot(ReplayFrame f) {
-        foreach(var z in shapes) f.Areas.Add(new(z.Velocity,z.Last));
+        foreach(var z in shapes) f.Areas.Add(new(z.Velocity,z.Last,z.Hit));
         foreach(var (k,r) in cells)
             if(r!=0) f.Cells.Add(new(k.Item1,k.Item2,k.Item3,k.Item4,r));
     }
     internal void Restore(ReplayFrame f) {
-        foreach(var a in f.Areas) Add(null,a.Speed,a.Last);
+        foreach(var a in f.Areas) Add(null,a.Speed,a.Last,a.Hit);
         foreach(var c in f.Cells) cells[(c.Index,c.X,c.Y,c.Mounted)]=c.Risk;
     }
     public bool Any=>shapes.Count>0;
     public void Reset() { shapes.Clear(); cells.Clear(); }
-    public void Add(IShape shape,Vector2 motion,int last)=>shapes.Add(new(shape,motion,last));
-    public int Check(Vector2 pos,Vector2 step,Vector2 half,int t,bool mounted=false) {
+    public void Add(IShape shape,Vector2 motion,int last,Harm hit=default)=>shapes.Add(new(shape,motion,last,hit));
+    public int Check(Vector2 pos,Vector2 step,Vector2 half,int t,bool mounted=false,Immunity timers=default) {
+        Injury unused=default;
+        return Check(pos,step,half,t,mounted,new Vitals{Timers=timers},ref unused,out _);
+    }
+    // Charge each intersecting source once per tick, even if several sweep
+    // samples hit it. A covered source cannot mask an overlapping hit.
+    public int Check(Vector2 pos,Vector2 step,Vector2 half,int t,bool mounted,in Vitals health,
+                     ref Injury injury,out float penalty) {
+        penalty=0;
         int worst=0;
+        bool covered=false;
         for (int i=0;i<shapes.Count;i++) {
             var z=shapes[i];
             if (t>z.Last) continue;
@@ -175,10 +184,18 @@ internal sealed class ShapeMap {
                     }
                     cells[key]=risk;
                 }
-                if (risk==2) return 2;
+                if (risk==2) {
+                    if(health.Timers.Covers(z.Hit.Group,t)) covered=true;
+                    else {
+                        if(health.Life<=0 || t>Navigation.Horizon) return 2;
+                        penalty+=injury.Add(health,z.Hit,t);
+                        worst=2;
+                    }
+                    break;
+                }
                 worst=Math.Max(worst,risk);
             }
         }
-        return worst;
+        return covered && worst<2 ? -1 : worst;
     }
 }

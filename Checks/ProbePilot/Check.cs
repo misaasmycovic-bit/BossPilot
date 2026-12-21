@@ -48,6 +48,38 @@ public sealed class Check : ModSystem {
             Expect((float)motionClass.GetProperty("HookReach").GetValue(args[0])==316,
                 "calibrated reach reaches the planner");
         }
+        {
+            var unit=new Player {statLife=95,immune=false,immuneTime=24,lifeRegen=-24};
+            var readVitals=pilot.GetType().GetMethod("ReadVitals",BindingFlags.NonPublic|BindingFlags.Static);
+            object Health()=>readVitals.Invoke(null,new object[]{unit});
+            object Field(object x,string key)=>x.GetType().GetProperty(key).GetValue(x);
+            object Timers()=>Field(Health(),"Timers");
+            unit.hurtCooldowns[ImmunityCooldownID.Bosses]=9;
+            Expect((int)Field(Timers(),"General")==0 && (int)Field(Timers(),"Boss")==9,
+                "inactive general timer and independent boss timer");
+            unit.immune=true;
+            Expect((int)Field(Timers(),"General")==24 && (float)Field(Health(),"Drain")==.2f,
+                "live immunity and negative life regeneration");
+            object Shot(int type) {
+                var p=new Projectile();
+                p.SetDefaults(type);
+                p.hostile=true;
+                p.damage=45;
+                return Invoke("ProjectileHarm",p);
+            }
+            var eyeLaser=Shot(ProjectileID.EyeLaser);
+            Expect(Field(eyeLaser,"Group").ToString()=="General" && (int)Field(eyeLaser,"Damage")==90,
+                "ordinary hostile projectile damage and timer");
+            Expect(Field(Shot(ProjectileID.PhantasmalBolt),"Group").ToString()=="Boss",
+                "phantasmal bolt uses boss timer");
+            bool before=player.buffImmune[BuffID.CursedInferno];
+            player.buffImmune[BuffID.CursedInferno]=false;
+            int burn=(int)Field(Shot(ProjectileID.CursedFlameHostile),"Debuff");
+            player.buffImmune[BuffID.CursedInferno]=true;
+            Expect(burn>0 && (int)Field(Shot(ProjectileID.CursedFlameHostile),"Debuff")==0,
+                "buff immunity suppresses expected cursed fire");
+            player.buffImmune[BuffID.CursedInferno]=before;
+        }
         // Test the same equipment adapter used by SetControls, on a fresh player.
         {
             var unit=new Player();
@@ -325,6 +357,40 @@ public sealed class Check : ModSystem {
                 }
                 tracker.GetType().GetMethod("Predict").Invoke(tracker,new object[]{risks,player.Center,player.velocity});
                 Expect(risks.Count==7,"one measured shot and six predictions after three launches in the same slot");
+                object Property(object item,string key)=>item.GetType().GetProperty(key).GetValue(item);
+                for(uint t=8;t<=12;t++) {
+                    counter.SetValue(null,t);
+                    volley.velocity.Y+=.15f;
+                    volley.Center+=volley.velocity*volley.MaxUpdates;
+                    risks.Clear();
+                    Invoke("Scan",volley);
+                    Invoke("TrackHazard",volley,player.Center,60);
+                }
+                object model=Property(risks[0],"Model");
+                Expect(model.GetType().GetField("Path").GetValue(model).ToString()=="Gravity" &&
+                    (int)Property(risks[0],"Updates")==3,"measured gravity with three updates");
+                // Two children from one parent. The second launch of that
+                // parent should inherit both measured child damage boxes.
+                counter.SetValue(null,17u);
+                for(int side=-1;side<=1;side+=2) {
+                    shot.whoAmI=4+side;
+                    shot.Center=volley.Center;
+                    shot.velocity=new(6,side*4);
+                    Invoke("Spawned",shot,-1);
+                    Invoke("LinkSplit",shot,volley);
+                    Invoke("Scan",shot);
+                    Invoke("TrackHazard",shot,player.Center,60);
+                }
+                counter.SetValue(null,30u);
+                risks.Clear();
+                Invoke("Spawned",volley,42);
+                Invoke("Scan",volley);
+                Invoke("TrackHazard",volley,player.Center,60);
+                Expect(risks.Count==3 && (bool)Property(risks[1],"Projected") &&
+                    (int)Property(risks[2],"Wait")==10,"two split previews after a measured parent launch");
+                shot.whoAmI=3;
+                shot.velocity=new(-15,0);
+                shot.Center=player.Center;
                 player.velocity=new(17,0);
                 Set("shieldDirection",1);
                 Set("shieldTicks",6);

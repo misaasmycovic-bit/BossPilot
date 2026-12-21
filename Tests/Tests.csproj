@@ -6,14 +6,21 @@
   <ItemGroup>
     <None Update="Viewer.html" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../BossPilot/Navigation.cs" />
+    <Compile Include="../BossPilot/BeamSearch.cs" />
+    <Compile Include="../BossPilot/Confinement.cs" />
+    <Compile Include="../BossPilot/Windup.cs" />
+    <Compile Include="../BossPilot/BossRhythm.cs" />
+    <Compile Include="../BossPilot/RiskMap.cs" />
     <Compile Include="../BossPilot/Stability.cs" />
     <Compile Include="../BossPilot/Mobility.cs" />
     <Compile Include="../BossPilot/Learning.cs" />
     <Compile Include="../BossPilot/Replay.cs" />
     <Compile Include="../BossPilot/Attack.cs" />
+    <Compile Include="../BossPilot/BattlePlan.cs" />
     <Compile Include="../BossPilot/Escape.cs" />
     <Compile Include="../BossPilot/Defense.cs" />
     <Compile Include="../BossPilot/Dodge.cs" />
+    <Compile Include="../BossPilot/ProjectileMotion.cs" />
     <Compile Include="../BossPilot/Mechanics.cs" />
     <Reference Include="FNA"><HintPath>$(TMLPath)/Libraries/FNA/1.0.0/FNA.dll</HintPath></Reference>
   </ItemGroup>

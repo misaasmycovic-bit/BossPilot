@@ -20,6 +20,7 @@ internal struct Motion {
     public Route? Previous;
     public Tuning Learned;
     public int DashAge;
+    public int Recharge => Learned?.HasDash==true && Learned.Recharge>0 ? Learned.Recharge : 60;
     public float HookReach=>Learned?.HookRange>0?Math.Clamp(Learned.HookRange-8,48,480):232;
     public float TurnBrake {
         get {
@@ -40,6 +41,7 @@ internal struct Motion {
     public int AirJumps=>Math.Max(JumpsLeft,ExtraJump?1:0);
     public int AirHold=>NextJump>0?NextJump:Math.Max(4,JumpLength/2);
     public Attack Attack;
+    public Vitals Health;
     public WallRun Wall;
     public Arena Arena;
     public List<FireRay> Rays;
@@ -60,12 +62,14 @@ internal struct Motion {
     public int EscapeDepth => FallProtected ? 704 : 320;
 }
 
-internal readonly record struct Plan(Move Move,int Hold,int Delay,int Turn,int DashAfter,bool Brake,float Risk,int Impact);
+internal readonly record struct Plan(Move Move,int Hold,int Delay,int Turn,int DashAfter,bool Brake,float Risk,int Impact,Chain Sequence=default);
 internal readonly record struct Move(int Direction, bool Jump, bool Dash, bool Drop = false, float Landing = 0, Maneuver Emergency=default,bool Descend=false);
 internal readonly record struct Hazard(Vector2 Center, Vector2 Speed, Vector2 HalfBox,
     bool Boss = false, bool Slime = false, bool King = false, Vector2 Accel = default,
     bool Contact = false, float Turn = 0, int Npc = -1, int Family = -1, int Wait=0, int Last=int.MaxValue,bool Passable=false,bool LandingOnly=false,
-    Expansion Growth=default,int Updates=1,bool Projected=false,ShotMotion Model=default) {
+    Expansion Growth=default,int Updates=1,bool Projected=false,ShotMotion Model=default,float Confidence=0,Harm Hit=default) {
+    // Older BPR files have no confidence field.
+    public float Reliability => !Projected || Confidence<=0 ? 1 : Math.Min(1,Confidence);
     public bool Body => Boss || Slime || Contact;
     public Hazard Expanded(int tick,Vector2 playerHalf) {
         if (Growth==default) return this;
@@ -123,12 +127,23 @@ internal struct Trajectory {
 }
 
 internal sealed class Navigation {
-    internal const int Horizon = 52;
+    internal const int Emergency=18, Horizon=60, PositionHorizon=180;
+    readonly RiskMap map=new();
+    readonly BeamSearch beam=new();
+    public Confinement Surroundings {get;private set;}
+    public int ExpandedNodes {get;private set;}
+    public Chain ChosenChain {get;private set;}
+    // At 60 updates per second, collision checks dominate the first 0.3 s.
+    // Beyond one second only positioning and landing estimates remain.
+    internal static float Weight(int t) => t<=Emergency ? 1.1f-.01f*t :
+        t<=Horizon ? .92f-.72f*(t-Emergency)/(Horizon-Emergency) :
+        .2f*(PositionHorizon+12-t)/(PositionHorizon+12-Horizon);
     internal const int DescentHorizon=112;
     int forecastTicks;
     Vector2? touchdown;
     public Vector2? Landing { get; private set; }
     const float HitCost = 10000000;
+    static float ImpactCost(int t) => (t<=Emergency?2:1)*HitCost+230000*Weight(t);
     static readonly int[] brakeTimes = { 3, 10, 20, 32 };
     static readonly int[] delays = { 5, 11, 18, 25, 32 };
     // Reuse buffers. Predict each enemy once, including the short ballistic arc of slimes.
@@ -142,10 +157,28 @@ internal sealed class Navigation {
     }
 
     readonly List<Hazard> seekers = new();
-    readonly List<Hazard>[] pursuit = new List<Hazard>[17];
+    readonly List<Hazard>[] pursuit = new List<Hazard>[Emergency+1];
     Hazard[] simulated = Array.Empty<Hazard>();
     Vector2 radius;
     Attack attack;
+    Vitals health;
+    Injury injury;
+    bool protectedExit;
+    public Injury Expected { get; private set; }
+    public Spacing Range { get; private set; }
+    public bool UsedImmunity { get; private set; }
+    float FirstImpact(int tick,ref bool firstHit) {
+        if(!firstHit) return 0;
+        firstHit=false;
+        return health.Life>0 ? HitCost+230000*Weight(tick) : ImpactCost(tick);
+    }
+    float Impact(int tick,Harm harm,ref bool firstHit) =>
+        FirstImpact(tick,ref firstHit)+injury.Add(health,harm,tick);
+    float Protected(int t) {
+        protectedExit=danger=true;
+        // Crossing to safety is allowed, lingering and attacking are not rewarded.
+        return 90*Weight(t);
+    }
     public bool SafeToStart { get; private set; }
     public bool CollisionFree { get; private set; }
     public bool InReach { get; private set; }
@@ -195,32 +228,43 @@ internal sealed class Navigation {
             Hazard predicted = h;
             bool follows=h.Body && m.Worm!=null && m.Worm.Follows(h.Npc);
             ShotMotion model=h.Model;
-            Vector2 instant=speed;
-            for (int t = 1; t <= forecastTicks; t++) {
+            Vector2 instant=speed,previous=pos;
+            for (int t = 1; t <= PositionHorizon; t++) {
                 if (t<=h.Wait) continue;
                 if (t>h.Last) break;
                 if (h.Turn > 0) {
-                    // For dash readiness only. Actual scoring follows each candidate.
+                    // Shared estimate for the map. Direct checks follow each candidate.
+                    predicted = Pursue(predicted,m.Center+m.Velocity*Math.Min(12,t-1));
+                    if(t%RiskMap.Interval==0 || t==h.Last) {
+                        map.Add(t,predicted.Expanded(t,Half(m)),previous);
+                        previous=predicted.Center;
+                    }
                     if (t < pursuit.Length) {
-                        predicted = Pursue(predicted,m.Center+m.Velocity*(t-1));
                         pursuit[t].Add(predicted.Expanded(t,Half(m)));
                     }
                     // Some attacks stop homing abruptly. Also check the
                     // tangent for the first part of the maneuver.
-                    if (t > 22) break;
+                    if (t > 22) continue;
                 }
                 if (follows) speed=m.Worm.Step(h.Npc,t);
-                else if (model.Fireball || model.BoltLimit>0) speed=model.Advance(ref instant,h.Updates);
+                else if (model.Integrates) speed=model.Advance(ref instant,h.Updates);
                 else if (!h.Slime && h.Turn == 0 && t <= 10) speed += h.Accel * ((11-t)/10f);
                 // The player's floor need not be the slime's floor. Keep
                 // descending across platforms, and retain a possible landing
                 // in the player's lane below as a second prediction.
                 if (h.Slime && h.Speed.Y != 0) speed.Y = Math.Min(14,speed.Y+.3f);
                 pos += speed;
-                Hazard frame=h.Expanded(t,Half(m));
+                bool sample=h.Turn==0 && (t%RiskMap.Interval==0 || t==h.Last);
+                if(t>forecastTicks && !sample) continue;
+                Hazard frame=h.Expanded(t,Half(m)) with {Center=pos,Speed=speed};
                 if (follows) frame=frame with {HalfBox=frame.HalfBox+new Vector2(Math.Min(14,2+t*.6f))};
                 else if (h.Body && speed.LengthSquared()>900)
                     frame=frame with {HalfBox=frame.HalfBox+new Vector2(Math.Min(34,t*1.6f))};
+                if(sample) {
+                    map.Add(t,frame,previous);
+                    previous=pos;
+                }
+                if(t>forecastTicks) continue;
                 if (Math.Abs(pos.X - m.Center.X) > radius.X + frame.HalfBox.X + Math.Abs(speed.X) +
                     t * Math.Max(m.DashSpeed,Math.Max(18,Math.Abs(m.Velocity.X)))) continue;
                 if (h.Slime && m.HasFloor && speed.Y > 0) {
@@ -231,7 +275,7 @@ internal sealed class Navigation {
                 float verticalReach = Math.Max(Math.Abs(m.Velocity.Y), Math.Max(m.MaxFall,Math.Max(m.JumpSpeed,10)));
                 if (Math.Abs(pos.Y - m.Center.Y) > Math.Max(340,radius.Y) + frame.HalfBox.Y + Math.Abs(speed.Y) +
                     t * verticalReach) continue;
-                paths[t].Add(frame with { Center = pos, Speed = speed });
+                paths[t].Add(frame);
             }
         }
         if (simulated.Length < seekers.Count) Array.Resize(ref simulated,seekers.Count*2);
@@ -282,11 +326,18 @@ internal sealed class Navigation {
         KeptRoute=SavedInput=false;
         Plan selected=default;
         bool selectedDanger=false;
-        attack=m.Attack;
+        health=m.Health;
+        Expected=default;
+        UsedImmunity=false;
+        Range=Spacing.Measure(terrain,m,hazards);
+        attack=m.Attack with { Tool=m.Attack.Tool with { Preferred=Range.Preferred } };
         SafeToStart=InReach=false;
         forecastTicks=m.PlanLanding ? DescentHorizon : Horizon;
         Landing=null;
+        map.Begin(terrain,m);
         Forecast(m,hazards);
+        ExpandedNodes=0;
+        Surroundings=Confinement.Scan(terrain,m,hazards,paths[12],paths[24]);
         CurrentReserve=Mobility.Inspect(terrain,m,m.Center,m.Velocity,m.Grounded,m.WingTime,m.AirJumps,0,false,false);
         EndReserve=CurrentReserve;
         LowestReserve=CurrentReserve.Score;
@@ -298,7 +349,7 @@ internal sealed class Navigation {
         // Save a dash for a real threat, including contact with a charging NPC.
         bool urgent = false;
         evading=false;
-        for (int t=1;t<=16;t++) {
+        for (int t=1;t<=Emergency;t++) {
             if (m.DashSpeed>0 && !urgent)
                 urgent=Threatened(m,t,paths[t]) || Threatened(m,t,pursuit[t]);
             if (!evading)
@@ -309,7 +360,7 @@ internal sealed class Navigation {
         bool charge=false;
         for (int t=1;t<=26 && !charge;t++) {
             foreach (var h in paths[t]) {
-                if (h.LandingOnly || !h.Body || h.Speed.LengthSquared()<81) continue;
+                if (h.Projected || h.LandingOnly || !h.Body || h.Speed.LengthSquared()<81) continue;
                 Vector2 relative=m.Velocity-h.Speed;
                 if (!Crosses(m.Center+m.Velocity*t-h.Center,relative,h.HalfBox+new Vector2(16))) continue;
                 charge=true;
@@ -329,7 +380,7 @@ internal sealed class Navigation {
             }
         }
 
-        if (m.Zones!=null) for (int t=1;t<=18;t+=2) {
+        if (m.Zones!=null) for (int t=1;t<=Emergency;t++) {
             if (m.Zones.Check(m.Center+m.Velocity*t,m.Velocity,Half(m),t)==0) continue;
             evading=true;
             urgent |= m.DashSpeed>0;
@@ -338,7 +389,7 @@ internal sealed class Navigation {
 
         bool Interception(List<Hazard> incoming,int t) {
             foreach (var h in incoming) {
-                if (h.LandingOnly) continue;
+                if (h.Projected || h.LandingOnly) continue;
                 Vector2 offset=m.Center+m.Velocity*t-h.Center;
                 if (Crosses(offset,m.Velocity-h.Speed,h.HalfBox+new Vector2(h.Body?6:10)))
                     return true;
@@ -348,7 +399,7 @@ internal sealed class Navigation {
 
         static bool Threatened(Motion m, int t, List<Hazard> threats) {
             foreach (Hazard h in threats) {
-                if (h.LandingOnly) continue;
+                if (h.Projected || h.LandingOnly || m.Health.Timers.Covers(h.Hit.Group,t)) continue;
                 Vector2 relative = m.Velocity - h.Speed;
                 if (Crosses(m.Center + m.Velocity*t - h.Center,relative,h.HalfBox + new Vector2(h.Body ? 42 : 24))
                     || (h.King && Math.Abs(m.Center.X - h.Center.X) < h.HalfBox.X + 120 &&
@@ -362,11 +413,12 @@ internal sealed class Navigation {
         urgentMotion=urgent;
         // Only the first input is executed. Re-plan the rest from the actual
         // velocity and jump availability next tick.
-        void Consider(int direction,int hold,bool dash,int delay=0,int turn=0,float? drop=null,int dashAfter=0,bool brake=false,Maneuver special=default,bool recover=false,float tolerance=0,bool continuation=false) {
+        void Consider(int direction,int hold,bool dash,int delay=0,int turn=0,float? drop=null,int dashAfter=0,bool brake=false,Maneuver special=default,bool recover=false,float tolerance=0,bool continuation=false,Chain sequence=default) {
             if (dash && (m.DashSpeed<=0 || dashAfter<m.DashReadyIn)) return;
             after=CurrentReserve;
             lowest=100;
-            danger=false;
+            injury=default;
+            protectedExit=danger=false;
             impact=int.MaxValue;
             exposed=closestTick=0;
             clearance=100;
@@ -377,8 +429,17 @@ internal sealed class Navigation {
             // In the final comparison a small improvement may be worth less
             // than a reversal. The alternative still runs the entire forecast.
             float limit=tolerance>0?Math.Min(HitCost,best+tolerance):best;
-            float risk=Evaluate(terrain,m,boss,bossSpeed,direction,hold,dash,delay,turn,limit,drop,dashAfter,brake,special,tolerance>0);
+            bool prefix=sequence.Depth is >0 and <BeamSearch.Depth;
+            if(prefix) limit=Math.Min(limit,HitCost);
+            float risk=Evaluate(terrain,m,boss,bossSpeed,direction,hold,dash,delay,turn,limit,drop,dashAfter,brake,special,tolerance>0,sequence,prefix);
+            if(prefix) {
+                if(risk<limit) beam.Keep(sequence,risk);
+                return;
+            }
             if(risk>=limit) return;
+            // Do not exchange an already safe route for a multi-input plan
+            // on a marginal positioning gain, especially near a narrow gap.
+            if(sequence.Depth>0 && best<HitCost && (risk+90>=best || clearance<Math.Min(20,safest))) return;
             if(tolerance>0) {
                 if(danger || impact!=int.MaxValue || exposed!=0 || clearance<Math.Min(48,safest) ||
                     clearance<20 || (InReach && !window) || (Landing.HasValue && !touchdown.HasValue) ||
@@ -392,11 +453,14 @@ internal sealed class Navigation {
             if (special.Kind!=Rescue.None) {
                 // When already inside a beam, favor a faster exit. Otherwise a
                 // proactive maneuver must improve the actual safety margin.
-                if (impact!=int.MaxValue && !(firstImpact==1 && exposed<bestExposure)) return;
+                if (impact!=int.MaxValue && !(firstImpact==1 && exposed<bestExposure) &&
+                    !(health.Life>0 && injury.Loss<Expected.Loss && (!injury.Lethal || Expected.Lethal))) return;
                 if (special.ResetFlight) {
                     if (impact!=int.MaxValue || clearance<30 || !touchdown.HasValue) return;
                 } else if (firstImpact==int.MaxValue && (clearance<safest+7 || best-risk<60)) return;
             }
+            UsedImmunity=protectedExit;
+            Expected=injury;
             safest=clearance;
             nearestTick=closestTick;
             bestExposure=exposed;
@@ -410,7 +474,7 @@ internal sealed class Navigation {
             Landing=touchdown;
             choice = new Move(direction,hold > 0 && delay == 0,dash && dashAfter==0,drop.HasValue,drop ?? 0,special,hold<0);
             selectedDanger=danger;
-            selected=new(choice,hold,delay,turn,dash?dashAfter:-1,brake,risk,impact);
+            selected=new(choice,hold,delay,turn,dash?dashAfter:-1,brake,risk,impact,sequence);
             improvements?.Add(selected);
         }
         for (int mode = 0; mode <= (urgent ? 1 : 0); mode++) {
@@ -423,6 +487,10 @@ internal sealed class Navigation {
                     Consider(x,Horizon,dash);
                 }
             }
+            // Gravity or terrain can force contact even if extrapolating
+            // the current velocity missed it. Always try an immediate escape.
+            if(mode==0 && m.DashSpeed>0 && firstImpact<=Emergency)
+                urgent=urgentMotion=evading=true;
         }
 
         // Negative hold is active descent on a hovering mount. It must
@@ -495,6 +563,48 @@ internal sealed class Navigation {
                     if (jump) Consider(side,8,false,turn:stop,brake:true);
                     if (best>1500) Consider(side,0,false,turn:stop);
                 }
+            }
+        }
+        if(!m.Escape.Active && (m.PlanLanding || !CurrentReserve.BrakeRoom || urgent || m.Hover || UsedImmunity)) {
+            var stop=Recovery.Read(terrain,m);
+            if(stop.Side!=0) {
+                Consider(stop.Side,0,false,turn:stop.BrakeTicks,brake:true);
+                if(jump) {
+                    Consider(stop.Side,9,false,stop.LiftAfter,stop.BrakeTicks,brake:true);
+                    if(stop.Obstacle) Consider(stop.Side,Horizon,false,stop.LiftAfter,stop.BrakeTicks,brake:true);
+                }
+                if(m.Hover) Consider(stop.Side,-stop.BrakeTicks,false,turn:stop.BrakeTicks,brake:true);
+                if(urgent && stop.BrakeTicks<=18 && !stop.Obstacle)
+                    Consider(stop.Side,jump?9:0,true,stop.BrakeTicks,stop.BrakeTicks,dashAfter:stop.BrakeTicks);
+            }
+        }
+        // Revalidate the shifted chain from measured motion. Never replay
+        // equipment commands or a dash from a previous tick.
+        if(m.Previous is Route saved && saved.Sequence is {Depth:BeamSearch.Depth,DashAt:-1,Elapsed:>0 and <=24} tail &&
+            !m.Dashing && !m.Hover && m.Ride==0 && !m.Escape.Active &&
+            (!tail.Up(tail.Current) || jump))
+            Consider(tail.Side(tail.Current),tail.Up(tail.Current)?Horizon:0,false,sequence:tail);
+
+        // A small beam explores linked controls before the expensive timing
+        // refinements. Keep the best ordinary plan as a fully scored fallback.
+        if(!m.Hover && m.Ride==0 && (firstImpact!=int.MaxValue ||
+            Surroundings.Kind!=Trap.None || (evading && hazards.Count>=3 && safest<8))) {
+            beam.Start();
+            for(int leg=0;leg<BeamSearch.Depth && beam.Count>0;leg++) {
+                int start=Chain.Start(leg);
+                for(int node=0;node<beam.Count;node++) {
+                    var prefixPath=beam[node];
+                    bool canDash=urgent && !m.Dashing && m.DashSpeed>0 && prefixPath.DashAt<0 && start>=m.DashReadyIn;
+                    for(int side=-1;side<=1;side++)
+                    for(int up=0;up<=(jump || leg>0?1:0);up++)
+                    for(int burst=0;burst<=(canDash && side!=0?1:0);burst++) {
+                        var path=prefixPath.Append(side,up==1,burst==1);
+                        ExpandedNodes++;
+                        Consider(path.Side(0),path.Up(0)?Horizon:0,path.DashAt>=0,
+                            dashAfter:Math.Max(0,path.DashAt),sequence:path);
+                    }
+                }
+                beam.Advance();
             }
         }
         // Search compound moves only near danger. Waiting below a high shot
@@ -579,9 +689,29 @@ internal sealed class Navigation {
         if (firstImpact<=34 || safest<26 && nearestTick>0 && nearestTick<=34) {
             int deadline=firstImpact<=34 ? firstImpact : nearestTick;
             if (deadline<=1 && firstImpact==1) deadline=18;
+            // Release gear before the next input. Reserve a tick for dismount
+            // or detachment. Only currently observed charges may finance a plan.
+            void Rejoin(Maneuver gear,int side) {
+                int free=gear.Arrival+gear.Duration+1;
+                if(free>=Horizon-4) return;
+                int brakeAt=side!=0 ? free+5 : 0;
+                bool lift=m.AirJumps>0 || m.WingTime>0;
+                if(lift) {
+                    Consider(side,8,false,free,brakeAt,brake:true,special:gear);
+                    if(m.WingTime>8) Consider(side,20,false,free,special:gear);
+                }
+                if(side!=0 && m.DashSpeed>0 && free>=m.DashReadyIn) {
+                    Consider(side,0,true,dashAfter:free,special:gear);
+                    if(lift) Consider(side,8,true,free,dashAfter:free,special:gear);
+                }
+            }
             if (m.SlimeReady && !m.Grounded && m.Velocity.Y>=0)
-                for (int side=-1;side<=1;side++)
-                    Consider(side,0,false,special:new(Rescue.Slime,Duration:Math.Min(26,deadline+3)));
+                for (int side=-1;side<=1;side++) {
+                    var ride=new Maneuver(Rescue.Slime,Duration:Math.Min(26,deadline+3));
+                    Consider(side,0,false,special:ride);
+                    Rejoin(ride,side);
+                    Rejoin(ride with {Duration=Math.Max(3,ride.Duration/2)},side);
+                }
             if (m.HookSpeed>0) foreach (int angle in angles) {
                 float a=angle*MathHelper.Pi/180;
                 if (!terrain.HookPoint(m.Center,new(MathF.Cos(a),MathF.Sin(a)),out var anchor)) continue;
@@ -589,7 +719,9 @@ internal sealed class Navigation {
                 int arrival=(int)Math.Ceiling(dist/m.HookSpeed)+1;
                 if (arrival>=deadline || dist<52 || dist>m.HookReach+16) continue;
                 int duration=Math.Min(12,Math.Max(3,(int)((dist-24)/11)));
-                Consider(0,0,false,special:new(Rescue.Hook,anchor,arrival,duration));
+                var hook=new Maneuver(Rescue.Hook,anchor,arrival,duration);
+                Consider(0,0,false,special:hook);
+                for(int side=-1;side<=1;side++) Rejoin(hook,side);
             }
         }
         // Compare a short, upward latch with the entire unassisted descent.
@@ -617,7 +749,8 @@ internal sealed class Navigation {
         }
         // First solve the encounter without inertia. Reconsider only ordinary
         // movement, and never let a previous decision postpone an urgent dodge.
-        bool calm=best<HitCost && firstImpact==int.MaxValue && !selectedDanger &&
+        ChosenChain=selected.Sequence;
+        bool calm=ChosenChain.Depth==0 && Surroundings.Kind==Trap.None && best<HitCost && firstImpact==int.MaxValue && !selectedDanger &&
             !evading && !charge && !m.Dashing && !m.PlanLanding && !m.Escape.Active &&
             !m.Wall.Active && m.Ride==0 && m.TeleportTicks==0 &&
             (selected.DashAfter<=0) && !choice.Drop && choice.Emergency.Kind==Rescue.None;
@@ -640,6 +773,11 @@ internal sealed class Navigation {
         }
         if(calm && !selectedDanger && !urgent && best<HitCost)
             NextRoute=Route.Remaining(selected,KeptRoute?m.Previous.Value.Left-1:8);
+        if(ChosenChain.Depth>0 && ChosenChain.DashAt<0 && ChosenChain.Elapsed<24 &&
+            firstImpact==int.MaxValue && !m.Escape.Active && !m.Dashing) {
+            var remaining=ChosenChain with {Elapsed=ChosenChain.Elapsed+1};
+            NextRoute=new(remaining.Side(remaining.Current),0,0,0,false,1,remaining);
+        }
         ChosenRisk=best;
         CollisionFree=best<HitCost;
         if (!CollisionFree) Landing=null;
@@ -647,7 +785,7 @@ internal sealed class Navigation {
     }
 
     float Evaluate(ITerrain terrain, Motion m, Vector2 boss, Vector2 bossSpeed,
-                   int x, int hold, bool dash, int delay, int turn, float best, float? drop, int dashAfter,bool brake,Maneuver special,bool review) {
+                   int x, int hold, bool dash, int delay, int turn, float best, float? drop, int dashAfter,bool brake,Maneuver special,bool review,Chain sequence,bool prefix) {
         Vector2 pos = m.Center, v = m.Velocity;
         bool onGround=m.Grounded;
         bool slime=special.Kind==Rescue.Slime,hook=special.Kind==Rescue.Hook;
@@ -676,8 +814,22 @@ internal sealed class Navigation {
         bool overGap = false;
 
         int dashSide=Math.Sign(m.Velocity.X);
-        int end=forecastTicks;
+        int end=prefix?Chain.Start(sequence.Depth):forecastTicks;
+        int leg=sequence.Current+1;
+        int dashEnd=dashAfter+(m.Learned?.HasDash==true?m.Learned.DashTicks:12);
         for (int t = 1; t <= end; t++) {
+            if(leg<sequence.Depth && t+sequence.Elapsed==Chain.Start(leg)+1) {
+                int side=sequence.Side(leg);
+                if(side!=x) cost+=5;
+                x=side;
+                bool up=sequence.Up(leg++);
+                if(!up) { lift=0; hold=0; }
+                else if(hold==0) {
+                    delay=t-1;
+                    hold=Horizon;
+                    cost+=9;
+                }
+            }
             if (turn > 0 && t == turn+1) x = brake ? 0 : -x;
             if (delay > 0 && t == delay+1) {
                 if (onGround) lift = m.JumpLength;
@@ -748,22 +900,27 @@ internal sealed class Navigation {
                 }
             }
             else if (fastFall) v.Y*=.5f;
+            if(runningDash && t==dashEnd) {
+                // The charge is more valuable if its endpoint is boxed in,
+                // especially without lift. This is always below a real hit.
+                var exit=Mobility.Inspect(terrain,m,pos,v,landed,wings,jumps,t,t-dashAfter<m.Recharge,false);
+                float price=(!exit.BrakeRoom?430:0)+(!exit.Headroom?230:0)+Math.Max(0,45-exit.Score)*9;
+                if(!m.PlanLanding && !m.Wall.Active) price+=Math.Min(1000,m.Recharge*12);
+                cost+=price*Weight(t);
+            }
+            if(Surroundings.Kind!=Trap.None) cost+=Surroundings.Cost(pos-m.Center,t);
             if (m.Arena.Active) cost+=m.Arena.Pressure(pos.Y,v.Y);
             if (m.Wall.Active) {
                 float lead=m.Wall.Lead(pos.X,t);
                 cost+=m.Wall.Cost(pos.X,v.X,t);
                 if (lead<Math.Min(84,m.Wall.Minimum)) {
-                    if (firstHit) cost+=HitCost+230000*Math.Max(0,Horizon+6-t)/Horizon;
-                    firstHit=false;
-                    cost+=9000;
+                    cost+=Impact(t,default,ref firstHit)+9000;
                 }
             }
             if (specialMove || m.Wall.Active || m.PlanLanding) {
                 if (terrain.Lava(pos)) {
                     if (specialMove) return float.MaxValue;
-                    if (firstHit) cost+=HitCost+230000*Math.Max(0,Horizon+6-t)/Horizon;
-                    firstHit=false;
-                    cost+=5000;
+                    cost+=Impact(t,new(80,Channel.Lava,Source:int.MinValue),ref firstHit)+5000;
                 }
                 if (specialMove && landed && !safeLanding) {
                     if (!m.FallProtected && pos.Y-m.Center.Y>320) return float.MaxValue;
@@ -826,17 +983,17 @@ internal sealed class Navigation {
                 if (t == Horizon && overGap) cost += 1600;
             }
 
-            float weight = Math.Max(.1f,(Horizon + 6 - t) / (float)Horizon);
+            float weight = Weight(t);
             // Include the extra height of a newly mounted player.
             Vector2 upright=slime && fastFall ? new Vector2(0,12) : default;
             if (m.Zones!=null) {
-                int zone=m.Zones.Check(pos-upright,step,Half(m)+upright,t,upright.Y>0);
+                int zone=m.Zones.Check(pos-upright,step,Half(m)+upright,t,upright.Y>0,health,ref injury,out float harm);
+                if(zone<0) cost+=Protected(t);
                 if (zone>0) {
                     Margin(zone==2 ? 0 : 12,t);
-                    if (t<=16) danger=true;
-                    if (zone==2) {
-                        if (firstHit) cost+=HitCost+230000*weight;
-                        firstHit=false;
+                    if (t<=Emergency) danger=true;
+                    if (zone==2 && t<=Horizon) {
+                        cost+=FirstImpact(t,ref firstHit)+harm;
                         cost+=4600*weight;
                         exposed++;
                     } else cost+=170*weight;
@@ -846,31 +1003,34 @@ internal sealed class Navigation {
                 float gap=ray.Clearance(pos-upright,step,Half(m)+upright);
                 if (gap>110) continue;
                 int until=ray.Until;
+                if (until<=0 && ray.Tracking==0 && health.Timers.Covers(ray.Hit.Group,t)) {
+                    if(gap<=0) cost+=Protected(t);
+                    continue;
+                }
                 if (until<=0 && ray.Tracking==0) Margin(gap,t);
-                if (until<=0 && ray.Tracking==0 && gap<=0) {
+                if (t<=Horizon && until<=0 && ray.Tracking==0 && gap<=0) {
                     exposed++;
-                    if (firstHit) cost+=HitCost+230000*weight;
-                    firstHit=false;
+                    cost+=Impact(t,ray.Hit,ref firstHit);
                     cost+=4000*weight;
                 }
                 float near=Math.Clamp((104-gap)/104f,0,1);
                 float pressure=ray.Tracking>0 ? .1f : until<=0 ? 1 : .55f*(1-until/29f);
-                cost+=pressure*near*near*630;
-                if (t<=18 && until<=5 && gap<38) danger=true;
+                cost+=weight*pressure*near*near*630;
+                if (t<=Emergency && until<=5 && gap<38) danger=true;
             }
             float density = 0;
             bool sample = t % 16 == 0;
             // The original dash direction survives a reversal of the input, but
             // the shield cannot protect a rebound or an emergency mount.
-            bool passingShot=!specialMove && ((m.Dashing && t<=m.Passing && step.X*m.PassDirection>=8) ||
-                (runningDash && m.Shield && t<=dashAfter+Motion.PassTicks && step.X*x>=8));
+            bool passingShot=(!specialMove || t>special.Arrival+special.Duration+1) && ((m.Dashing && t<=m.Passing && step.X*m.PassDirection>=8) ||
+                (runningDash && m.Shield && t<=dashAfter+Motion.PassTicks && step.X*dashSide>=8));
             foreach (Hazard entry in paths[t]) {
                 Hazard h=entry;
                 if (passingShot && h.Passable && !h.Body) {
                     if (Crosses(pos-h.Center,step-h.Speed,h.HalfBox)) cost+=240;
                     continue;
                 }
-                if (m.PlanLanding && h.Body && (landed || step.Y>0)) {
+                if (m.PlanLanding && h.Body && !h.Projected && (landed || step.Y>0)) {
                     Vector2 sep=pos-h.Center;
                     float dx=Math.Abs(sep.X)-h.HalfBox.X;
                     float dy=-sep.Y-h.HalfBox.Y;
@@ -893,11 +1053,11 @@ internal sealed class Navigation {
                     // A possible loss of lock is less certain than a direct
                     // hit. Do not count the same projectile twice for density.
                     bool spare = false;
-                    cost += 2*Risk(h,pos,step,t,weight,false,ref density,ref spare);
+                    cost += 2*Risk(h,pos,step,t,weight,false,ref density,ref spare,true);
                 }
             }
             for (int i=0;i<seekers.Count;i++) {
-                if (t>seekers[i].Last) continue;
+                if (t<=seekers[i].Wait || t>seekers[i].Last) continue;
                 simulated[i] = Pursue(simulated[i],pos-step);
                 Hazard shot=simulated[i].Expanded(t,Half(m));
                 if (passingShot && shot.Passable && !shot.Body) {
@@ -908,7 +1068,22 @@ internal sealed class Navigation {
                 cost += Risk(shot,pos,step,t,weight,sample,ref density,ref firstHit);
             }
             if (!firstHit && impact==int.MaxValue) impact=t;
-            if (sample) cost += 650*density/(4+density);
+            if (sample) cost += weight*650*density/(4+density);
+            // Check the actual endpoint as well as the lanes exposed while
+            // recovering. The same map scores walking, takeoff and flight.
+            if(cost<best && t%RiskMap.Interval==0) {
+                bool rise=landed || lift>0 || jumps>0 || wings>0;
+                bool cooling=runningDash ? age<m.Recharge : t<m.DashReadyIn;
+                float local=map.At(pos,t,rise,!landed);
+                cost+=weight*local*(cooling?270:65);
+            }
+            if(!prefix && cost<best && t==end) {
+                bool rise=landed || lift>0 || jumps>0 || wings+restoredFlight>0;
+                for(int future=(t/RiskMap.Interval+1)*RiskMap.Interval;future<=PositionHorizon;future+=RiskMap.Interval) {
+                    bool waiting=dash ? future-dashAfter<m.Recharge : future<m.DashReadyIn;
+                    cost+=Weight(future)*map.At(pos,future,rise,!landed)*(waiting?360:145);
+                }
+            }
             if (t <= m.TeleportTicks) {
                 // Keep moving away from the spot where the wind-up began.
                 // This is a soft preference. Visible hazards still take priority.
@@ -917,18 +1092,19 @@ internal sealed class Navigation {
             }
             // Sample the early exit and the end of the route. If the route
             // touches down, count its recharge only after geometric validation.
-            if(cost<best && (t==end || t==16 || t==40 && m.PlanLanding)) {
+            if(cost<best && (t==end && !prefix || t==16 || t==40 && m.PlanLanding)) {
                 float left=Math.Max(0,wings+restoredFlight);
-                bool cooling=runningDash && (m.Learned?.HasDash!=true || t-dashAfter<m.Learned.Recharge);
+                bool cooling=runningDash && age<m.Recharge;
                 after=Mobility.Inspect(terrain,m,pos,v,landed,left,jumps,t,cooling,specialMove);
                 lowest=Math.Min(lowest,after.Score);
                 float spent=Math.Max(0,m.WingTime-left);
-                float penalty=Mobility.Cost(after,runningDash,spentJump,spent);
+                float penalty=Mobility.Cost(after,cooling,spentJump,spent);
                 // A jump from the ground with no refillable equipment is a
                 // normal ballistic arc, not a loss of a flight resource.
                 if(m.WingCapacity<=0 && m.JumpCapacity==0 && !m.ExtraJump && !m.Mounted &&
                     !runningDash && !m.PlanLanding && after.BrakeRoom) penalty=0;
-                if(evading || urgentMotion) penalty=Math.Min(18,penalty*.025f);
+                if(protectedExit) penalty*=1.2f;
+                else if(evading || urgentMotion) penalty=Math.Min(18,penalty*.025f);
                 cost+=penalty*(t==end?1:.45f);
             }
             if (t>Horizon) {
@@ -941,7 +1117,7 @@ internal sealed class Navigation {
                 cost += .035f * Vector2.Distance(m.Center,pos);
             } else if (attack.Active) {
                 Vector2 target=attack.At(t), relative=target-pos;
-                cost+=(evading ? .08f : m.Wall.Active ? .5f : 1f)*attack.PositionCost(relative);
+                cost+=(protectedExit ? 0 : evading ? .08f : m.Wall.Active ? .5f : 1f)*attack.PositionCost(relative);
                 if (attack.Tool.Close) {
                     int error=Math.Abs(t-attack.Tool.Windup);
                     if (error<timing && t<=Math.Min(36,Math.Max(attack.Tool.Windup,attack.Tool.Duration)) &&
@@ -967,6 +1143,7 @@ internal sealed class Navigation {
             }
             if (cost >= best) break; // All remaining costs are non-negative.
         }
+        if(prefix) return cost;
         if ((m.SlimeReady || m.HookSpeed>0) && clearance<26) {
             float deficit=26-Math.Max(0,clearance);
             cost+=2*deficit*deficit;
@@ -981,7 +1158,7 @@ internal sealed class Navigation {
     }
 
     float Risk(Hazard h, Vector2 pos, Vector2 step,int t, float weight, bool sample,
-               ref float density, ref bool firstHit) {
+               ref float density, ref bool firstHit,bool alternative=false) {
         float cost = 0;
         Vector2 delta = pos - h.Center;
         float dx = Math.Abs(delta.X) - h.HalfBox.X;
@@ -1002,12 +1179,13 @@ internal sealed class Navigation {
             // A predicted emission may never occur. Prefer another route, but
             // never treat it as certain damage or ignore a real projectile.
             float near=Math.Clamp((44-gap)/44f,0,1);
-            return weight*(hit ? 3400 : near*near*285);
+            return h.Reliability*weight*(hit ? 3400 : near*near*285);
         }
+        if(t>Horizon) return weight*(hit?3500:Math.Max(0,48-gap)*4);
+        if(health.Timers.Covers(h.Hit.Group,t)) return hit ? Protected(t) : 0;
         if (hit) {
             exposed++;
-            if (firstHit) cost += HitCost + 230000 * weight;
-            firstHit = false;
+            if(!alternative) cost+=Impact(t,h.Hit,ref firstHit);
             cost += (h.Boss ? 3500 : 2500) * weight;
         }
         if (gap>=185 && !h.King && (h.Body || !sample)) return cost;

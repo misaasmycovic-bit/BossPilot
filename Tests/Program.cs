@@ -13,6 +13,21 @@ void Check(bool ok, string label) {
  Console.WriteLine((ok ? "PASS " : "FAIL ")+label);
  if (!ok) Environment.ExitCode = 1;
 }
+if(args.Length==0 || args[0]=="--block3") {
+ Block3Tests.Run(player,Check);
+ if(args.Length>0) return;
+}
+if(args.Length==0 || args[0]=="--block2") {
+ Block2Tests.Run(player,Check);
+ if(args.Length>0) return;
+}
+if(args.Length>1 && args[0]=="--compare") { LogComparison.Run(args); return; }
+if(args.Length==1 && args[0]=="--block1") {
+ ForecastTests.Run(player,Check);
+ BlockScenarios.Run(player,Check,5);
+ return;
+}
+if(args.Length==0) ForecastTests.Run(player,Check);
 if(args.Length==1 && args[0]=="--learning") {
  LearningTests.Run(Check,player,ground);
  return;

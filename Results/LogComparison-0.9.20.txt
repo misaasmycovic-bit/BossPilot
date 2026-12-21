@@ -1,0 +1,27 @@
+BossPilot 0.9.16
+record frames changed unsafe original60 branch60 first stop limitations
+20261221-141907-6620924-1 179 0 53 1 0 - end forecast-at-map-edge
+20261221-141951-5544418-1 180 1 18 2 0 - end estimated-cooldown,forecast-at-map-edge
+20261221-142117-2156225-1 179 4 11 1 0 - end forecast-at-map-edge
+20261221-142138-9270546-1 180 3 20 2 0 - end forecast-at-map-edge
+20261221-142153-5348107-1 179 5 7 1 0 - end forecast-at-map-edge
+20261221-142234-0005351-1 180 4 29 3 1 12269 end
+20261221-142328-0648925-1 180 0 8 2 2 15500 end
+20261221-142817-7308734-1 180 8 34 2 0 - end estimated-cooldown
+20261221-142904-6361590-1 179 1 44 3 2 34549 end partial-blocks,estimated-cooldown
+frames=1616 changed=26 unsafe=224 complete=9 with_contact=3 contact_ticks=5
+Choose n=1556 median_us=782.1 p95_us=4108.7 p99_us=5315.5
+
+BossPilot 0.9.20
+record frames changed unsafe original60 branch60 first stop limitations
+20261221-141907-6620924-1 179 44 53 1 0 - end forecast-at-map-edge
+20261221-141951-5544418-1 180 23 18 2 0 - end
+20261221-142117-2156225-1 179 26 11 1 0 - end forecast-at-map-edge
+20261221-142138-9270546-1 180 17 20 2 0 - end forecast-at-map-edge,estimated-cooldown
+20261221-142153-5348107-1 179 21 7 1 0 - end forecast-at-map-edge
+20261221-142234-0005351-1 180 38 29 3 1 12269 end
+20261221-142328-0648925-1 180 6 8 2 0 - end
+20261221-142817-7308734-1 180 29 34 2 0 - end estimated-cooldown,forecast-at-map-edge
+20261221-142904-6361590-1 179 15 44 3 1 34549 end partial-blocks,estimated-cooldown
+frames=1616 changed=219 unsafe=224 complete=9 with_contact=2 contact_ticks=2
+Choose n=1556 median_us=721.6 p95_us=3946.6 p99_us=5642.2

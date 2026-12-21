@@ -1,0 +1,30 @@
+PASS four gates require a lift, release and second lift
+PASS bounded beam proposes only ordinary continuations
+PASS replanning from measured motion clears all four gates
+PASS beam retains the cheapest distinct candidates
+PASS closed ring detected
+PASS open sector breaks ring
+PASS corner leaves an exit away from the wall
+PASS two approaching bosses close the horizontal lane
+PASS segments of one family do not count as two opponents
+PASS one burst does not establish a period
+PASS unknown boss learns period, windup, projectile speed and burst spacing
+PASS phase change forgets the previous volley
+PASS new phase learns a different interval
+PASS unexpected speed invalidates the next shot
+PASS recurring charge learns launch speed and delay
+PASS gap discards a learned charge
+PASS new identity starts without inherited motion
+PASS gravity integrates three substeps once
+PASS new identity starts without inherited motion
+PASS horizontal acceleration
+PASS new identity starts without inherited motion
+PASS free rotation predicts signed curvature
+PASS new identity starts without inherited motion
+PASS turn toward the player remains homing
+PASS new identity starts without inherited motion
+PASS wave preserves drift, period and phase
+PASS one child cannot imply a split
+PASS observed split predicts two soft children with damage boxes
+PASS blast prediction observes the fuse and extra updates
+PASS BPR reproduces beam path and wave prediction

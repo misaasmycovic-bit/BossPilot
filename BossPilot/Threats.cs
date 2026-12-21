@@ -104,6 +104,13 @@ public partial class Pilot {
                 return true;
             }
         }
+        if((p.aiStyle==ProjAIStyleID.Explosive || ProjectileID.Sets.Explosive[p.type]) &&
+            p.width<96 && p.height<96) {
+            int updates=Math.Max(1,p.MaxUpdates);
+            Vector2 motion=ProjectileLoader.ShouldUpdatePosition(p)?p.velocity*updates:default;
+            var blast=AttackPreview.Blast(p.Center,motion,(p.Size+Player.Size)*.5f,p.timeLeft,updates);
+            if(blast.HasValue) threats.Add(blast.Value);
+        }
         if (ProjectileLoader.CanDamage(p)==false) return true;
 
         // Ask the engine about damage OUTSIDE the sprite, including vanilla
@@ -112,7 +119,7 @@ public partial class Pilot {
         movesNormally=ProjectileLoader.ShouldUpdatePosition(p);
         Vector2 v=movesNormally ? p.velocity*p.MaxUpdates : Vector2.Zero;
         if (!ExtendsOutside(p,damageBox,v)) return false;
-        zones.Add(new Shape(p,damageBox),v,(p.timeLeft+p.MaxUpdates-1)/p.MaxUpdates);
+        zones.Add(new Shape(p,damageBox),v,(p.timeLeft+p.MaxUpdates-1)/p.MaxUpdates,ProjectileHarm(p));
         return true;
     }
 
@@ -182,7 +189,17 @@ public partial class Pilot {
         damageBox=p.Hitbox;
         movesNormally=true;
         if (ignoredShape.Contains(p.type)) return false;
-        try { return ReadSpecial(p); }
+        try {
+            int r=rays.Count,h=threats.Count;
+            bool handled=ReadSpecial(p);
+            if((rays.Count>r || threats.Count>h) && p.ModProjectile?.Name is not
+                ("FireBeamTelegraph" or "PrimeTelegraphLine" or "DestroyerStrikeTelegraph" or "SpinningLaserCrystal")) {
+                var hit=ProjectileHarm(p);
+                for(;r<rays.Count;r++) rays[r]=rays[r] with {Hit=hit};
+                for(;h<threats.Count;h++) if(!threats[h].Projected) threats[h]=threats[h] with {Hit=hit};
+            }
+            return handled;
+        }
         catch (Exception e) {
             IgnoreGeometry(p,e);
             return false;
@@ -202,12 +219,17 @@ public sealed class ShotObserver : GlobalProjectile {
         if (Main.netMode!=NetmodeID.SinglePlayer || Main.myPlayer>=Main.maxPlayers ||
             !Main.LocalPlayer.active) return;
         int emitter=source is EntitySource_Parent {Entity:NPC npc} ? npc.whoAmI : -1;
-        Main.LocalPlayer.GetModPlayer<Pilot>().Spawned(projectile,emitter);
+        var pilot=Main.LocalPlayer.GetModPlayer<Pilot>();
+        pilot.Spawned(projectile,emitter);
+        if(source is EntitySource_Parent {Entity:Projectile parent})
+            pilot.LinkSplit(projectile,parent);
     }
 }
 
 public partial class Pilot {
-    readonly record struct Birth(uint Tick,int Type,int Identity,int Source,Vector2 Center,bool Seen=false);
+    readonly record struct Birth(uint Tick,int Type,int Identity,int Source,Vector2 Center,bool Seen=false,SplitTracker.Parent Parent=default);
+    MotionTrace[] motions;
+    SplitTracker splits;
     Birth[] births;
     Footprint[] footprints;
     readonly StreamTracker streams=new();
@@ -215,9 +237,20 @@ public partial class Pilot {
     internal void Spawned(Projectile p,int source) {
         int slot=p.whoAmI;
         if (!active || !fighting || !tracking || (uint)slot>=(uint)shots.Length) return;
+        motions[slot]=default;
         footprints[slot]=default;
         shots[slot]=default;
         births[slot]=new(Main.GameUpdateCount,p.type,p.identity,source,p.Center);
+    }
+
+    internal void LinkSplit(Projectile child,Projectile parent) {
+        if(!active || !fighting || !tracking || child.whoAmI==parent.whoAmI ||
+            (uint)child.whoAmI>=births.Length || (uint)parent.whoAmI>=births.Length) return;
+        var birth=births[parent.whoAmI];
+        if(birth.Type!=parent.type || birth.Identity!=parent.identity) return;
+        ref Birth fragment=ref births[child.whoAmI];
+        fragment=fragment with {Parent=new(parent.type,parent.whoAmI,parent.identity,
+            birth.Tick,Main.GameUpdateCount,parent.velocity)};
     }
 
     void TrackHazard(Projectile p,Vector2 origin,int lookahead) {
@@ -227,7 +260,7 @@ public partial class Pilot {
         Vector2 size=new(box.Width,box.Height);
         Vector2 center=new Vector2(box.X,box.Y)+size*.5f;
         if (Vector2.Distance(origin,center)>940+v.Length()*lookahead+size.Length()) return;
-        int key=HashCode.Combine(p.identity,p.type,p.owner);
+        int key=HashCode.Combine(p.identity,p.type,p.owner,updates);
         uint tick=Main.GameUpdateCount;
         ref Trajectory track=ref shots[slot];
         Vector2 accel=track.Observe(tick,key,p.Center,v,origin);
@@ -239,13 +272,14 @@ public partial class Pilot {
             box.Width==box.Height && box.Width==10+2*Expansion.Padding((int)p.ai[0]))
             growth=new(default,(int)p.ai[0],updates);
 
-        ShotMotion model=default;
+        ShotMotion model=motions[slot].Read(tick,key,center,v,track.Turn);
         if (p.ModProjectile?.Mod.Name=="CalamityOverhaul") {
             switch(p.ModProjectile.Name) {
                 case "Fireball":
                     model=new ShotMotion { Fireball=true,Age=(int)p.ai[0] };
                     break;
                 case "DestroyerBolt" when p.ai[1]==1:
+                    model=default;
                     model.BoltLimit=1.6f*(p.localAI[0]>0?p.localAI[0]:p.velocity.Length())*updates;
                     break;
                 case "RetinazerLaser":
@@ -255,15 +289,30 @@ public partial class Pilot {
                     break;
             }
         }
-        var shot=new Hazard(center,v,(size+Player.Size)*.5f,Accel:accel,Turn:track.Turn,
+        var shot=new Hazard(center,v,(size+Player.Size)*.5f,Accel:model.Integrates?default:accel,Turn:model.Integrates?0:track.Turn,
             Passable:Ordinary(p,box,movesNormally),Last:(int)Math.Ceiling(p.timeLeft/(double)updates),
-            Growth:growth,Updates:updates,Model:model);
+            Growth:growth,Updates:updates,Model:model,Hit:ProjectileHarm(p));
         threats.Add(shot);
 
         ref Birth birth=ref births[slot];
         if (birth.Type!=p.type || birth.Identity!=p.identity || !movesNormally ||
             ignoredShape.Contains(p.type) || IsBaseLaser(p.ModProjectile)) return;
+        splits.Predict(p.type,tick,birth.Tick,shot,threats);
         if (!birth.Seen && unchecked(tick-birth.Tick)<=1) {
+            splits.Observe(birth.Parent,shot);
+            if(birth.Source<0 && birth.Parent==default) {
+                // Some mods omit the NPC parent. Attribute only an unambiguous
+                // muzzle, never a shot between two overlapping bosses.
+                int source=-1;
+                foreach(int npc in emitters) {
+                    if(!rhythms[npc].NearMuzzle(birth.Center,Main.npc[npc].Size)) continue;
+                    if(source>=0) { source=-1; break; }
+                    source=npc;
+                }
+                if(source>=0) birth=birth with {Source=source};
+            }
+            if((uint)birth.Source<(uint)rhythms.Length)
+                rhythms[birth.Source]?.Fired(tick,p.type,shot,origin);
             streams.Observe(p.type,birth.Source,birth.Center+(center-p.Center),shot,origin);
             birth=birth with {Seen=true};
         } else if (birth.Seen && unchecked(tick-birth.Tick)<=18)

@@ -40,6 +40,9 @@ public partial class Pilot : ModPlayer, ITerrain {
     readonly RouteMemory route=new();
     Trajectory[] shots, enemies;
     BodyMotion[] bodies;
+    Windup[] windups;
+    BossRhythm[] rhythms;
+    readonly List<int> emitters=new();
     readonly EscapePlanner escapePlanner=new();
     bool tracking;
     int hits, teleportTicks, kingWidth;
@@ -104,11 +107,15 @@ public partial class Pilot : ModPlayer, ITerrain {
     void InitializeTracking() {
         if (!tracking || shots.Length != Main.maxProjectiles || enemies.Length != Main.maxNPCs) {
             shots = new Trajectory[Main.maxProjectiles];
+            motions = new MotionTrace[Main.maxProjectiles];
+            splits=new();
             footprints = new Footprint[Main.maxProjectiles];
             births = new Birth[Main.maxProjectiles];
             streams.Clear();
             StartOverhaul();
             enemies = new Trajectory[Main.maxNPCs];
+            rhythms = new BossRhythm[Main.maxNPCs];
+            windups = new Windup[Main.maxNPCs];
             bodies = new BodyMotion[Main.maxNPCs];
             tracking = true;
         }
@@ -145,11 +152,14 @@ public partial class Pilot : ModPlayer, ITerrain {
         float best = float.MaxValue;
         nearby.Clear();
         threats.Clear();
+        bool checkSlot=Player.immune && Player.immuneTime>0 ||
+            Player.hurtCooldowns!=null && Array.Exists(Player.hurtCooldowns,t=>t>0);
         InitializeTracking();
         BeginThreats();
+        emitters.Clear();
         bool descending=Player.wingsLogic>0 ? Player.wingTime<=48*Math.Max(1,mobilityProfile.Model.WingDrain) :
             Player.rocketBoots>0 && Player.rocketTime<=48;
-        int lookahead=descending ? Navigation.DescentHorizon : Navigation.Horizon;
+        int lookahead=Navigation.PositionHorizon;
         foreach (NPC n in Main.ActiveNPCs) {
             float d = Vector2.Distance(origin,n.Center);
             if (n.friendly || d > 6000) continue;
@@ -161,10 +171,25 @@ public partial class Pilot : ModPlayer, ITerrain {
             Vector2 velocity=bodies[n.whoAmI].Read(Main.GameUpdateCount,n.type,n.Center,n.velocity,follower || part && n.velocity.LengthSquared()<.04f);
             // Allow for re-expansion during the teleport even if contact damage is
             // temporarily disabled. The real destination can vary with boss AI.
+            int prior=threats.Count;
             Anticipate(n,velocity);
+            if(part && !follower && !king && d<1600) {
+                var hint=windups[n.whoAmI].Observe(Main.GameUpdateCount,n.type,n.whoAmI,n.Center,
+                    velocity,new(n.ai[0],n.ai[1]),origin,Player.velocity,(n.Size+Player.Size)*.5f);
+                var rhythm=rhythms[n.whoAmI]??=new();
+                if(rhythm.Begin(Main.GameUpdateCount,n.type,n.ai[0],n.dontTakeDamage,n.Center,velocity,
+                    origin,(n.Size+Player.Size)*.5f,hint.HasValue)) {
+                    streams.Forget(n.whoAmI);
+                    windups[n.whoAmI]=default;
+                } else if(hint.HasValue && threats.Count==prior) threats.Add(hint.Value);
+                emitters.Add(n.whoAmI);
+            }
             if ((n.damage > 0 || king) && d < 940 + lookahead * velocity.Length() + n.Size.Length()) {
                 Rectangle contact=n.Hitbox;
-                int cooldown=-1;
+                int cooldown=n.type is >=396 and <=398 or 400 or 401 or 636 ?
+                    ImmunityCooldownID.Bosses : ImmunityCooldownID.General;
+                bool confirmed=checkSlot &&
+                    CombinedHooks.CanNPCHitPlayer(n,Player,ref cooldown);
                 float multiplier=1;
                 NPC.GetMeleeCollisionData(Player.Hitbox,n.whoAmI,ref cooldown,ref multiplier,ref contact);
                 Vector2 bodyCenter=contact.Width>0 && contact.Height>0 ? contact.Center.ToVector2() : n.Center;
@@ -173,7 +198,8 @@ public partial class Pilot : ModPlayer, ITerrain {
                     size *= kingWidth/Math.Max(1,size.X);
                 threats.Add(new Hazard(bodyCenter,velocity,(size+Player.Size)*.5f,
                     part,king || n.aiStyle == NPCAIStyleID.Slime && !n.noGravity,king,
-                    enemies[n.whoAmI].Observe(Main.GameUpdateCount,n.type,n.Center,velocity),Contact:true,Npc:n.whoAmI,Family:Family(n)));
+                    enemies[n.whoAmI].Observe(Main.GameUpdateCount,n.type,n.Center,velocity),Contact:true,Npc:n.whoAmI,Family:Family(n),
+                    Hit:new((int)Math.Ceiling(n.damage*multiplier),confirmed?Category(cooldown):Channel.Unknown,Source:-1-n.whoAmI)));
             }
             else if (descending && part && n.damage<=0) {
                 // A boss can switch contact back on before we touch down.
@@ -215,6 +241,7 @@ public partial class Pilot : ModPlayer, ITerrain {
             if (!p.hostile || p.damage <= 0) continue;
             TrackHazard(p,origin,lookahead);
         }
+        foreach(int slot in emitters) rhythms[slot].Predict(slot,origin,Player.velocity,threats);
         streams.Predict(threats,origin,Player.velocity);
         if (anchor == null) {
             // Lingering attacks can outlast the boss or bridge a phase change.
@@ -354,6 +381,7 @@ public partial class Pilot : ModPlayer, ITerrain {
             Dashing = Player.dashDelay < 0, LastDirection = lastX
         };
         ReadMobility(Player,ref m,hookTicks>0);
+        m.Health=ReadVitals(Player);
         m.Attack=attack;
         ApplyLearning(ref m);
         m.Escape=escapePlanner.Update(this,m);

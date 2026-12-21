@@ -114,7 +114,7 @@ public partial class Pilot {
         if (wait<0 || wait>24) return;
         var shot=AttackPreview.Aim(n.Center,n.velocity,Player.Center,Player.velocity,wait,speed,
             wormHead?0:state==5?.6f:.5f,(n.Size+Player.Size)*.5f+new Vector2(14),0);
-        threats.Add(shot with {Boss=true});
+        threats.Add(shot with {Boss=true,Npc=n.whoAmI});
     }
 
     void AnticipateLaser(NPC n,int state,int elapsed) {
@@ -133,7 +133,7 @@ public partial class Pilot {
                     float rot=MathHelper.ToRadians(asura?60:50)*(i/(number-1f)-.5f);
                     Vector2 v=dir.RotatedBy(rot)*((asura?7:5)*3f);
                     threats.Add(new(n.Center+dir*40,v,Player.Size*.5f+new Vector2(15),
-                        Wait:delay,Last:delay+36,Projected:true));
+                        Npc:n.whoAmI,Wait:delay,Last:delay+36,Projected:true));
                 }
                 return;
             default: return;
@@ -145,7 +145,7 @@ public partial class Pilot {
             if (wait>14) continue;
             threats.Add(AttackPreview.Aim(n.Center,n.velocity,Player.Center,Player.velocity,wait,
                 speed*(Main.getGoodWorld || Main.zenithWorld?3:2),state==13?.5f:.45f,
-                Player.Size*.5f+new Vector2(15),38,speed*3));
+                Player.Size*.5f+new Vector2(15),38,speed*3) with {Npc=n.whoAmI});
         }
     }
 }

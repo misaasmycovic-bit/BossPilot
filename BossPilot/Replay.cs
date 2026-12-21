@@ -104,7 +104,9 @@ internal sealed class ReplayFrame {
     public bool KeptRoute,SavedInput;
     public Move Decision;
     public float Risk;
-    public bool CollisionFree;
+    public bool CollisionFree,UsedImmunity;
+    public Injury Expected;
+    public Spacing Range;
     public ReplayFrame Copy() {
         var f=(ReplayFrame)MemberwiseClone();
         f.NearbyObjects=new(NearbyObjects);
@@ -156,6 +158,9 @@ internal sealed class ReplayFrame {
             LowestMobility=nav.LowestReserve;
         }
         Trace=world.Trace;
+        Range=nav.Range;
+        Expected=nav.Expected;
+        UsedImmunity=nav.UsedImmunity;
         Risk=nav.ChosenRisk;
         CollisionFree=nav.CollisionFree;
         return move;
