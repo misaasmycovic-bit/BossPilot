@@ -1,4 +1,0 @@
-displayName = Boss Pilot tests
-author = Tests
-version = 0.1
-modReferences = BossPilot
