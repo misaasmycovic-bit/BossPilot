@@ -1,0 +1,5 @@
+Reading properties: BossPilot
+Building: BossPilot
+Compiling BossPilot.dll
+Compilation finished with 0 errors and 0 warnings
+Packaging: BossPilot

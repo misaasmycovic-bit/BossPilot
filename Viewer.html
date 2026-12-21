@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Boss Pilot · Повтор боя</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d1015;color:#eef2f7;font:15px system-ui,sans-serif;color-scheme:dark}
+main{max-width:1150px;margin:auto;padding:30px 22px}header,.controls,.legend,.between{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,.between{justify-content:space-between}
+h1{font-size:23px;margin:0;letter-spacing:-.6px}h1 span{color:#8798ae;font-weight:400}small,p,.legend,summary{color:#a9b7c7;font-size:13px}button,select,label{font:inherit;cursor:pointer;background:#232c39;border:1px solid #334054;border-radius:7px;padding:8px 13px}
+button:hover,select:hover{background:#303d51}label{color:#122322;border:0;font-weight:650;background:#81ebd2}label:hover{background:#a0fbe3}label:focus-within{outline:2px solid white}input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+section{border:1px solid #293343;background:#141a22;border-radius:13px;overflow:hidden;margin:14px 0}
+canvas{display:block;width:100%;background:#101824}#scope{aspect-ratio:2.5}#strip{height:18px}
+.controls,.legend,.between{padding:13px 16px}.legend{gap:19px;padding-top:0}
+.legend b:before{content:'';display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;background:var(--dot)}b{font-weight:500}
+#seek{margin:0;width:100%;display:block;accent-color:#77e7cf}#play{min-width:85px}.controls{gap:8px}
+#time{font:14px ui-monospace,monospace;margin-left:auto;color:#c5d0df}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.stats div{background:#171e28;padding:13px;border-radius:8px}.stats strong{display:block;font-weight:550;font-size:17px;margin-top:5px}
+#reserve{padding:14px 16px;background:#171e28;border-radius:9px;margin-top:12px}#meter{height:6px;border-radius:5px;background:#303d51;margin:12px 0}#fill{height:100%;border-radius:5px}#info{color:#afc3d8;font-size:14px;line-height:1.6}#comparison{color:#9ac7ff}
+pre{white-space:pre-wrap;word-break:break-word;color:#b0bfd1;font-size:13px}summary{cursor:pointer}#error{color:#ff977e}#damage{color:#ff9784;font-weight:600}
+@media(max-width:720px){.stats{grid-template-columns:1fr 1fr}main{padding:14px}#scope{aspect-ratio:1.5}.controls{gap:5px}#time{margin:0}button,select{padding:7px 9px}h1{font-size:20px}}
+#equipment{background:#141a22;padding:15px 17px;margin-top:12px;border:1px solid #293343;border-radius:12px}
+#equipment h2{font-size:16px;margin:0 0 4px}
+#meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:24px;margin:16px 0}
+#meters b{display:block;color:#80e6cd;font-size:14px;margin-bottom:8px}
+#meters div{display:flex;justify-content:space-between;gap:14px;color:#acbbcd;font-size:13px;margin:6px 0}
+#meters strong{font-variant-numeric:tabular-nums;color:#eef2f7;font-weight:550}
+</style>
+<main>
+<header><h1>Boss Pilot <span> / Повтор боя</span></h1><label>Открыть .bpr<input id="file" type="file" accept=".bpr"></label></header>
+<p>Перетащите запись в окно или выберите файл. Всё работает на этом устройстве.</p>
+<div id="error" role="alert"></div>
+<section>
+<div class="between"><b id="title">Выберите запись</b><span id="damage"></span></div>
+<canvas id="scope" aria-label="Карта угроз и траектория игрока"></canvas>
+<canvas id="strip" aria-label="Тики с прогнозом столкновения"></canvas>
+<input id="seek" type="range" min="0" max="0" value="0" aria-label="Кадр">
+<div class="controls">
+<button id="prev" aria-label="Предыдущий тик">◀</button><button id="play">Старт</button><button id="next" aria-label="Следующий тик">▶</button>
+<select id="rate" aria-label="Скорость"><option value=".1">0,1×</option><option value=".25" selected>0,25×</option><option value=".5">0,5×</option><option value="1">1×</option></select>
+<select id="zoom" aria-label="Масштаб"><option value="1600">Обзор</option><option value="800" selected>Ближе</option><option value="400">Детали</option></select>
+<span id="time"></span>
+</div>
+<div class="legend">
+<b style="--dot:#7ef4d4">Игрок</b><b style="--dot:#ff896e">Контакт с NPC</b><b style="--dot:#ffd16c">Снаряд</b><b style="--dot:#eb91f4">Луч</b><b style="--dot:#8ebaff" id="alt">Расчёт</b><b style="--dot:#a95149">Риск на шкале</b>
+</div></section>
+<div class="stats">
+<div><small>Здоровье</small><strong id="life"></strong></div><div><small>Полёт, тики</small><strong id="wing"></strong></div><div><small>Рывок</small><strong id="dash"></strong></div><div><small>Движение</small><strong id="move"></strong></div><div><small>Угрозы и лучи</small><strong id="count"></strong></div>
+</div>
+<div id="reserve" hidden><b id="label"></b><div id="meter"><div id="fill"></div></div><small id="details"></small></div>
+<div id="equipment" hidden><h2>Измерения экипировки</h2><small id="samples"></small>
+<div id="meters"><article id="runs"></article><article id="wings"></article><article id="dashes"></article></div>
+<small>Скорость в пикселях за тик, ускорение в пикселях за тик². Прочерк означает, что надёжной оценки пока нет.</small></div>
+<p id="notes"></p><p id="info"></p><p id="comparison"></p>
+<details><summary>Сведения об ударе и выбранном плане</summary><pre id="meta"></pre></details>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let data,frames=[],index=0,running=false,start,base,route=new Map(),loadId=0;
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function openTape(blob,name,paths=[],summary=''){
+ const id=++loadId;
+ pause();$('error').textContent='';
+ try {
+  const stream=blob.stream().pipeThrough(new DecompressionStream('gzip'));
+  const chunks=[];let size=0;
+  for await(const chunk of stream){size+=chunk.length;if(size>160*1024*1024)throw Error();chunks.push(chunk)}
+  const arr=new Uint8Array(await new Blob(chunks).arrayBuffer()),view=new DataView(arr.buffer);
+  if(arr[0]!=4||String.fromCharCode(...arr.slice(1,5))!='BPR1')throw Error();
+  let pos=9,n=view.getUint32(5,true);if(!n||n>180)throw Error();
+  for(let i=0;i<n;i++)pos+=4+26*view.getUint32(pos,true);
+  const d=JSON.parse(new TextDecoder().decode(arr.subarray(pos)));
+  if(d.Format!=1||d.Frames.length!==n)throw Error();
+  for(const m of d.Maps||[])m.raw=bytes(m.Tiles);
+  if(id!=loadId)return;
+  data=d;frames=d.Frames;route=new Map(paths.map(p=>[p[0],p]));
+  $('alt').hidden=!route.size;$('comparison').textContent=summary;
+  $('title').textContent=d.Hit?.startsWith('Учебная запись')?'Учебная запись · '+name:name;$('damage').textContent=d.Event?'−'+d.Event.Damage+' ОЗ':'';
+  $('seek').max=n-1;describe();show(n-1);
+ }catch(e){if(id==loadId)$('error').textContent='Не удалось прочитать запись. Проверьте, что файл .bpr содержит кадры и открывается в современном браузере.'}
+}
+function describe(){
+ const ev=data.Event,notes=[];
+ const ago=f=>'за '+(data.Tick-f.Tick)+' т.';
+ const lastDash=frames.findLast(f=>f.Decision.Dash);
+ if(lastDash)notes.push('Команда рывка '+ago(lastDash));
+ const empty=frames.findLast((f,i)=>i>0&&frames[i-1].Tick+1===f.Tick&&frames[i-1].State.WingTime>0&&f.State.WingTime<=0&&!f.State.Grounded);
+ if(empty)notes.push('Полёт исчерпан '+ago(empty));
+ const last=frames.at(-1);
+ let start=frames.length-1;
+ while(start>0&&frames[start-1].Tick+1===frames[start].Tick)start--;
+ if(start>0||data.Tick-last.Tick>1)notes.push('В записи есть пропуск тиков');
+ if(ev&&(ev.ProjectileType>0||ev.NpcSlot>=0)){
+  const shot=ev.ProjectileType>0;
+  const matches=o=>shot?o.Projectile&&o.Type===ev.ProjectileType&&o.Slot===ev.ProjectileSlot:!o.Projectile&&o.Slot===ev.NpcSlot;
+  const at=frames.findLastIndex((f,i)=>i>=start&&f.NearbyObjects.some(matches));
+  if(at<0)notes.push('Источник удара не найден среди ближайших объектов');
+  else{
+   let i=at;
+   const ref=frames[at].NearbyObjects.find(matches);
+   while(i>start&&frames[i-1].NearbyObjects.some(o=>matches(o)&&o.Identity===ref.Identity&&o.Type===ref.Type))i--;
+   notes.push((shot?'Снаряд':'NPC')+' в радиусе записи '+ago(frames[i])+' (совпадение по слоту)');
+  }
+ }
+ if(last.Improvements.length)notes.push(last.CollisionFree?'Последний манёвр оценивался как безопасный':'Последний манёвр имел риск столкновения');
+ $('notes').textContent=notes.join('  ·  ');
+}
+function surface(id){
+ const c=$(id),w=c.clientWidth,h=c.clientHeight,dpr=devicePixelRatio||1;
+ c.width=w*dpr;c.height=h*dpr;let ctx=c.getContext('2d');ctx.scale(dpr,dpr);return [ctx,w,h]
+}
+function show(i){
+ if(!frames.length)return;
+ index=Math.max(0,Math.min(frames.length-1,i));
+ $('seek').value=index;
+ const f=frames[index],m=f.State,c=m.Center,cmd=f.Decision,hw=m.HalfWidth||10,hh=m.HalfHeight;
+ const [g,w,h]=surface('scope'),scale=w/+$('zoom').value;
+ g.translate(w/2,h/2);g.scale(scale,scale);g.translate(-c.X,-c.Y);
+ const rect=(x,y,a,b,color)=>{g.fillStyle=color;g.fillRect(x,y,a,b)};
+ function line(a,b,x,y,color,width=1){g.strokeStyle=color;g.lineWidth=width;g.beginPath();g.moveTo(a,b);g.lineTo(x,y);g.stroke()}
+ for(let k=-12;k<=12;k++){
+  const x=(Math.floor(c.X/80)+k)*80,y=(Math.floor(c.Y/80)+k)*80;
+  line(x,c.Y-1000,x,c.Y+1000,'#1e293a',1/scale);line(c.X-1000,y,c.X+1000,y,'#1e293a',1/scale)
+ }
+ const map=data.Maps?.[f.MapIndex];
+ if(map)map.raw.forEach((b,k)=>{
+  if(!b)return;let x=(map.X+k%112)*16,y=(map.Y+Math.floor(k/112))*16;
+  if(b&1)rect(x,y,16,16,'#3a495d');if(b&2)rect(x,y,16,4,'#8e9eb2');if(b&4)rect(x,y,16,16,'#c65535')
+ });
+ for(const r of m.Rays||[]){
+  const x=r.Origin.X+r.Muzzle*r.Direction.X,y=r.Origin.Y+r.Muzzle*r.Direction.Y;
+  line(x,y,x+r.Length*r.Direction.X,y+r.Length*r.Direction.Y,r.ArmedAt>1?'#eb91f437':'#eb91f498',r.Radius*2)
+ }
+ for(const o of f.Threats){
+  const a=Math.max(3,o.HalfBox.X-hw),b=Math.max(3,o.HalfBox.Y-hh);
+  const color=o.Contact||o.Boss||o.Slime?'#ff896e':'#ffd16c';
+  g.globalAlpha=o.Projected||o.Wait>0?.32:.92;
+  rect(o.Center.X-a,o.Center.Y-b,2*a,2*b,color);
+  line(o.Center.X,o.Center.Y,o.Center.X+o.Speed.X*3,o.Center.Y+o.Speed.Y*3,color,1.5);g.globalAlpha=1
+ }
+ for(let j=Math.max(1,index-46);j<=index;j++){
+  let a=frames[j-1],b=frames[j];if(b.Tick-a.Tick!=1)continue;
+  line(a.State.Center.X,a.State.Center.Y,b.State.Center.X,b.State.Center.Y,'#73dac4',2/scale);
+  let p=route.get(a.Tick),q=route.get(b.Tick);if(p&&q)line(p[1],p[2],q[1],q[2],'#8ebaff',2/scale)
+ }
+ rect(c.X-hw,c.Y-hh,hw*2,hh*2,'#7ef4d4');
+ const q=route.get(f.Tick);
+ if(q){g.strokeStyle='#8ebaff';g.lineWidth=2/scale;g.strokeRect(q[1]-hw,q[2]-hh,hw*2,hh*2)}
+ if(index==frames.length-1&&data.Event){
+  let p=data.Event.Position;
+  for(const s of [-1,1])line(p.X-8,p.Y-8*s,p.X+8,p.Y+8*s,'#ff695c',3/scale)
+ }
+ const [t,sw,sh]=surface('strip');
+ frames.forEach((z,j)=>{t.fillStyle=z.Improvements.length&&!z.CollisionFree?'#a95149':'#2b394b';t.fillRect(j*sw/frames.length,0,sw/frames.length+1,sh)});
+ t.fillStyle='#7ef4d4';t.fillRect(index*sw/frames.length,0,3,sh);
+ const before=f.MobilityBefore,after=f.MobilityAfter;
+ $('reserve').hidden=!before||!after;
+ if(before&&after){
+  let level=Math.min(4,Math.floor(before.Score/20));
+  const status=['Критический','Низкий','Ограниченный','Хороший','Высокий'][level];
+  $('label').textContent='Запас мобильности '+before.Score+' / 100  ·  '+status+'  ·  Прогноз к концу манёвра '+after.Score+' / 100';
+  $('fill').style.width=before.Score+'%';$('fill').style.background=['#ff7368','#ffaa64','#fcd866','#7adbbc','#7ef4d4'][level];
+  let traits=['Доступных прыжков '+before.Jumps,'Тормозной путь '+Math.round(before.StoppingDistance)+' пикс.',
+   before.Support?'Есть опора или посадка':'Нет близкой опоры',
+   before.BrakeRoom?'Есть место для торможения':'Не хватает места для торможения',
+   before.Headroom?'Свободно сверху':'Подъём ограничен'];
+  if(f.KeptRoute)traits.push('Сохранён безопасный маршрут');
+  if(f.SavedInput)traits.push('Выбрано движение без лишнего прыжка или рывка');
+  if(before.Hook)traits.push('Есть зацеп');
+  if(before.FastFall)traits.push('Доступен слизень');
+  if(m.Mounted)traits.push('Верхом');
+  if(m.Lift===2)traits.push('Ракетные ботинки');
+  if(f.Improvements.length)traits.push('Минимум на контрольных точках '+f.LowestMobility);
+  $('details').textContent=traits.join('  ·  ');
+ }
+ const learned=m.Learned;
+ $('equipment').hidden=!learned;
+ if(learned){
+  const n=v=>v>0?Number(v.toFixed(3)).toLocaleString('ru-RU'):'—';
+  const entry=(id,title,rows)=>{
+   const parent=$(id);parent.replaceChildren();
+   const heading=document.createElement('b');heading.textContent=title;parent.append(heading);
+   for(const [label,value] of rows){
+    const line=document.createElement('div'),val=document.createElement('strong');
+    val.textContent=n(value);line.append(label,val);parent.append(line)
+   }
+  };
+  entry('runs','Движение',[
+   ['Скорость бега',learned.Speed],['Разгон',learned.Acceleration],['Замедление',learned.Brake],
+   ['Торможение при развороте',learned.Reverse],['Разгон в воздухе',learned.AirAcceleration],
+   ['Замедление в воздухе',learned.AirBrake],['Разворот в воздухе',learned.AirReverse]]);
+  entry('wings','Полёт',[
+   ['Скорость подъёма',learned.Climb],['Ускорение вверх',learned.Lift],['Выход из падения',learned.PullUp],
+   ['Скорость падения',learned.Fall],['Ускорение падения',learned.Gravity],['Расход за тик',learned.Burn],
+   ['Полный запас, тики',learned.FlightTicks]]);
+  entry('dashes','Рывок и крюк',[
+   ['Начальная скорость',learned.DashStart],['Дальность рывка, пикс.',learned.DashDistance],
+   ['Длительность, тики',learned.DashTicks],['От старта до готовности, тики',learned.Recharge],
+   ['Скорость крюка',learned.HookSpeed],['Дальность крюка, пикс.',learned.HookRange]]);
+  $('samples').textContent='Замеры движения — '+learned.RunSamples+', полёта — '+learned.FlightSamples+', циклы рывка — '+learned.Cycles+', броски крюка — '+learned.HookShots+'.';
+ }
+ $('life').textContent=f.Life;$('wing').textContent=m.Lift===4&&!m.WingCapacity?'Зависание':Math.floor(m.WingTime/(learned?.Burn||1))+' / '+Math.floor(m.WingCapacity/(learned?.Burn||1));
+ $('dash').textContent=m.Dashing?'Активен':m.DashReadyIn>0?m.DashReadyIn+' т.':m.DashSpeed>0?'Готов':'Недоступен';
+ $('move').textContent=[['Влево','Без ввода','Вправо'][cmd.Direction+1],cmd.Jump?'↑':'',cmd.Dash?'рывок':'',cmd.Drop||cmd.Descend?'↓':'',['','крюк','слизень'][cmd.Emergency.Kind]].filter(Boolean).join(' ');
+ $('count').textContent=f.Threats.length+' + '+(m.Rays?.length||0);
+ $('time').textContent=(index+1)+' / '+frames.length+'  ·  '+((f.Tick-data.Tick)/60).toFixed(2)+' с';
+ $('info').textContent='Тик '+f.Tick+'  ·  '+(map?'Снимок местности '+(f.Tick-map.Tick)+' т. назад':'Без снимка местности')+'  ·  Особых зон вне схемы: '+f.Areas.length+'. Бледные атаки — прогноз. ' + (data.Event?'Красный крест в конце отмечает попадание.':'');
+ $('meta').textContent=data.Hit+'\n\n'+JSON.stringify({tick:f.Tick,position:c,velocity:m.Velocity,decision:cmd,plans:f.Improvements},null,2);
+}
+function pause(){running=false;$('play').textContent='Старт'}
+function play(){
+ if(!frames.length)return;
+ if(running){pause();return}
+ if(index==frames.length-1)show(0);
+ running=true;start=performance.now();base=frames[index].Tick;$('play').textContent='Пауза';requestAnimationFrame(step)
+}
+function step(now){
+ if(!running)return;
+ let n=index,t=base+(now-start)*.06*+$('rate').value;
+ while(n+1<frames.length&&frames[n+1].Tick<=t)n++;
+ if(n!=index)show(n);
+ if(index==frames.length-1)pause();else requestAnimationFrame(step)
+}
+$('prev').onclick=()=>{pause();show(index-1)};$('next').onclick=()=>{pause();show(index+1)};
+$('play').onclick=play;$('zoom').onchange=()=>show(index);$('seek').oninput=e=>{pause();show(+e.target.value)};
+$('rate').onchange=()=>{if(running){start=performance.now();base=frames[index].Tick}};
+$('file').onchange=e=>{let f=e.target.files[0];if(f)openTape(f,f.name);e.target.value=''};
+window.ondragover=e=>e.preventDefault();window.ondrop=e=>{e.preventDefault();let f=e.dataTransfer.files[0];if(f)openTape(f,f.name)};
+window.onresize=()=>show(index);
+window.onkeydown=e=>{if(e.target.matches('input,select,button'))return;if(e.key=='ArrowLeft')$('prev').click();if(e.key=='ArrowRight')$('next').click();if(e.code=='Space'){e.preventDefault();play()}};
+// EMBED
+</script>
+</html>

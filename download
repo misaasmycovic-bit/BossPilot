@@ -1,0 +1,4 @@
+Tests/bin/
+Tests/obj/
+*.bpr
+*.tmod

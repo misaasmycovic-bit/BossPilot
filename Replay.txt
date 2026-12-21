@@ -1,0 +1,12 @@
+Synthetic 0.9.4 --replay
+frames=180 changed=0 approximate=180
+Synthetic 0.9.5 --replay
+frames=180 changed=0 approximate=180
+Synthetic 0.9.6 --replay
+frames=180 changed=0 approximate=0
+Synthetic 0.9.7 --replay
+frames=180 changed=0 approximate=0
+Scripted 0.9.7 --branch 60 auto
+tick=59 original=0.0,-21.0 branch=-0.1,59.0 direction=0 jump=False dash=False wing=0 originalContact=shot contact=-
+steps=60 changed=1 originalContactTicks=1 branchContactTicks=0 firstContact=- stop=end limits=
+Оценка геометрических пересечений. Атаки записаны, физика приближённая. Урон и неуязвимость не моделируются.

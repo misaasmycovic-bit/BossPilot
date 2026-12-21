@@ -1,0 +1,6 @@
+Mods: {
+	BossPilot: {
+		Keybinds.TogglePilot.DisplayName: Включить или выключить автопилот
+		Finish: Boss Pilot выключен. Получено ударов — {0}
+	}
+}

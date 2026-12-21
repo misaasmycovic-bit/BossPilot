@@ -1,0 +1,26 @@
+PASS exhausted flight over a pit is critical
+PASS spare flight and two jumps over a pit
+PASS long cooldown counts as future reserve only
+PASS reserve waits for dash cooldown and removes spent dash
+PASS spending last dash and flight costs more than preserving both
+PASS count spare air jumps separately
+PASS extra jump consumes one charge before wings
+PASS ceiling limits vertical reserve
+PASS hook needs a reachable anchor
+PASS slime requires a lava-free landing
+PASS active flying mount contributes vertical recovery
+PASS braking distance depends on acceleration and slowdown
+PASS anticipate overshooting the platform
+PASS touchdown restores flight and jumps
+PASS recover to distant platform -1 Move { Direction = -1, Jump = False, Dash = True, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False }, Descend = False } {X:-342.5301 Y:-21}
+PASS no recovery dash during cooldown -1
+PASS steer to nearby recovery without dash -1
+PASS recover to distant platform 1 Move { Direction = 1, Jump = False, Dash = True, Drop = False, Landing = 0, Emergency = Maneuver { Kind = None, Anchor = {X:0 Y:0}, Arrival = 0, Duration = 0, ResetFlight = False }, Descend = False } {X:342.5301 Y:-21}
+PASS no recovery dash during cooldown 1
+PASS steer to nearby recovery without dash 1
+PASS never spend recovery dash into empty sky
+PASS hover mount dives under an incoming horizontal attack
+PASS hover mount can descend or hold altitude
+PASS reject recovery dash into lava
+PASS save dash when a normal landing restores flight
+PASS replay reports current and post-landing reserves

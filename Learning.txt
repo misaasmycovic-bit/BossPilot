@@ -1,0 +1,22 @@
+PASS untrained equipment keeps defaults
+PASS sparse samples do not change acceleration
+PASS plateau and robust acceleration
+PASS coasting and active braking separated
+PASS learned stopping distance
+PASS air and ground control learned independently
+PASS interrupted movement cannot raise top speed
+PASS gravity and terminal velocity
+PASS wing lift and recovery from descent
+PASS flight budget converted to ticks
+PASS replay uses measured lift and consumption
+PASS interrupted dash discarded
+PASS one dash cannot override equipment
+PASS both dash directions yield the same distance
+PASS measure activation through first ready tick
+PASS dash forecast covers measured travel and cooldown
+PASS nearby hook latches cannot shorten maximum range
+PASS learning cannot enable unavailable gear
+PASS observed hook range with safety margin
+PASS loadout change invalidates old measurements
+PASS teleports ignored
+PASS tick gaps cancel unfinished dashes
