@@ -1,3 +1,0 @@
-displayName = Boss Pilot
-author = Codex
-version = 0.9.3
